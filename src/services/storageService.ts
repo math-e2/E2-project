@@ -28,6 +28,8 @@ import {
   sanitizeMaterialUrl,
 } from '../data/sparkleCurriculum';
 import { SUPABASE_SEED_SNAPSHOT } from '../data/supabaseSeedSnapshot';
+import { dailyBandwidthGuard } from '../utils/bandwidthGuard';
+import { WebRtcSignalMessage } from '../utils/webrtcScreenShare';
 
 const DATA_STORAGE_KEY = 'sparkle_teacher_toan6_v2_data';
 const ACCOUNTS_STORAGE_KEY = 'sparkle_teacher_accounts_v3';
@@ -88,7 +90,7 @@ CREATE TABLE IF NOT EXISTS public.practice_rooms (
   created_at TIMESTAMPTZ DEFAULT now(),
   opened_at TIMESTAMPTZ,
   closed_at TIMESTAMPTZ,
-  UNIQUE(lesson_id, room_number)
+  UNIQUE(lesson_id, room_number, teacher_id)
 );
 
 CREATE TABLE IF NOT EXISTS public.room_participants (
@@ -292,10 +294,15 @@ export function loadAppState(): AppState {
   }
 }
 
-export function saveAppState(state: AppState): void {
+let pendingSaveState: AppState | null = null;
+let saveAppStateTimer: number | null = null;
+let saveFlushHooked = false;
+
+function writeAppStateNow(state: AppState): void {
   try {
     const slimParticipants = state.participants.map(
-      ({ latestCanvasUrl: _c, latestPhotoUrl: _p, livePhotos: _lp, ...rest }) => rest
+      ({ latestCanvasUrl: _c, latestIframeUrl: _i, latestPhotoUrl: _p, livePhotos: _lp, ...rest }) =>
+        rest
     );
     localStorage.setItem(
       DATA_STORAGE_KEY,
@@ -311,6 +318,44 @@ export function saveAppState(state: AppState): void {
   } catch {
     // Storage quota exceeded - keep running in memory
   }
+}
+
+export function flushSaveAppState(): void {
+  if (saveAppStateTimer !== null) {
+    window.clearTimeout(saveAppStateTimer);
+    saveAppStateTimer = null;
+  }
+  if (pendingSaveState) {
+    const toWrite = pendingSaveState;
+    pendingSaveState = null;
+    writeAppStateNow(toWrite);
+  }
+}
+
+export function saveAppState(state: AppState): void {
+  pendingSaveState = state;
+  if (typeof window === 'undefined') {
+    writeAppStateNow(state);
+    pendingSaveState = null;
+    return;
+  }
+  if (!saveFlushHooked) {
+    saveFlushHooked = true;
+    window.addEventListener('beforeunload', flushSaveAppState);
+    window.addEventListener('pagehide', flushSaveAppState);
+  }
+  if (saveAppStateTimer !== null) {
+    window.clearTimeout(saveAppStateTimer);
+  }
+  // Debounce localStorage serialization by 1.5s to eliminate UI lag during live updates
+  saveAppStateTimer = window.setTimeout(() => {
+    saveAppStateTimer = null;
+    if (pendingSaveState) {
+      const toWrite = pendingSaveState;
+      pendingSaveState = null;
+      writeAppStateNow(toWrite);
+    }
+  }, 1500);
 }
 
 export function loadAccounts(): UserAccount[] {
@@ -459,6 +504,13 @@ export function mapPracticeRoomRow(r: DbRecord): PracticeRoom {
   const rawStatus = String(r.status || 'draft');
   const status: PracticeRoom['status'] =
     rawStatus === 'open' || rawStatus === 'closed' ? rawStatus : 'draft';
+  const openedAt = r.opened_at ? String(r.opened_at) : null;
+  const closedAt = r.closed_at ? String(r.closed_at) : null;
+  const openedMs = openedAt ? Date.parse(openedAt) : NaN;
+  const autoCloseAt =
+    status === 'open' && Number.isFinite(openedMs)
+      ? new Date(openedMs + 15 * 60 * 1000).toISOString()
+      : null;
   return {
     id,
     lessonId,
@@ -468,8 +520,9 @@ export function mapPracticeRoomRow(r: DbRecord): PracticeRoom {
     status,
     allowRejoin: r.allow_rejoin !== false,
     createdAt: r.created_at ? String(r.created_at) : null,
-    openedAt: r.opened_at ? String(r.opened_at) : null,
-    closedAt: r.closed_at ? String(r.closed_at) : null,
+    openedAt,
+    closedAt,
+    autoCloseAt,
   };
 }
 
@@ -554,6 +607,12 @@ export function mapSubmissionRow(s: DbRecord, prev?: Submission): Submission {
         : typeof rawAns.photoDataUrl === 'string'
         ? rawAns.photoDataUrl
         : undefined,
+    iframeSnapshotUrl:
+      typeof rawAns.iframeSnapshotUrl === 'string' ? rawAns.iframeSnapshotUrl : undefined,
+    liveFields:
+      rawAns.liveFields && typeof rawAns.liveFields === 'object'
+        ? (rawAns.liveFields as Record<string, string>)
+        : undefined,
     quizAnswers:
       rawAns.quizAnswers && typeof rawAns.quizAnswers === 'object'
         ? (rawAns.quizAnswers as Record<string, string>)
@@ -596,7 +655,13 @@ export interface RealtimePayload {
     | 'participant_removed'
     | 'submission_added'
     | 'submission_graded'
-    | 'exercise_added';
+    | 'exercise_added'
+    | 'student_live_progress'
+    | 'teacher_sync_request'
+    | 'teacher_focus_student'
+    | 'room_economy_mode'
+    | 'room_status_changed'
+    | 'webrtc_signal';
   roomId?: string;
   senderId?: string;
   payload?: unknown;
@@ -632,6 +697,7 @@ export interface RoomCtrlCallbacks {
 class SparkleRealtimeService {
   private bc: BroadcastChannel | null = null;
   private listeners = new Set<(event: RealtimePayload) => void>();
+  private webrtcListeners = new Set<(msg: WebRtcSignalMessage) => void>();
   private client: SupabaseClient | null = null;
   private clientSig = '';
 
@@ -639,7 +705,12 @@ class SparkleRealtimeService {
   private activeTeacherRoomId: string | null = null;
   private roomCtrlChannels = new Map<
     string,
-    { ch: RealtimeChannel; ready: boolean; queue: Array<{ eventType: string; payload: Record<string, unknown>; ts: number }> }
+    {
+      ch: RealtimeChannel;
+      ready: boolean;
+      callbacks?: RoomCtrlCallbacks;
+      queue: Array<{ eventType: string; payload: Record<string, unknown>; ts: number }>;
+    }
   >();
   private studentLiveChannels = new Map<
     string,
@@ -653,9 +724,13 @@ class SparkleRealtimeService {
       this.bc = new BroadcastChannel('sparkle_teacher_realtime_v2');
       this.bc.onmessage = (ev) => {
         if (ev.data) {
+          const data = ev.data as RealtimePayload;
+          if (data.type === 'webrtc_signal' && data.payload) {
+            this.emitWebRtcSignal(data.payload as WebRtcSignalMessage);
+          }
           this.listeners.forEach((cb) => {
             try {
-              cb(ev.data as RealtimePayload);
+              cb(data);
             } catch {
               // Ignore listener errors
             }
@@ -665,9 +740,24 @@ class SparkleRealtimeService {
     }
   }
 
+  private emitWebRtcSignal(msg: WebRtcSignalMessage): void {
+    this.webrtcListeners.forEach((cb) => {
+      try {
+        cb(msg);
+      } catch {
+        // Ignore listener errors
+      }
+    });
+  }
+
   subscribe(cb: (event: RealtimePayload) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
+  }
+
+  subscribeWebRtcSignals(cb: (msg: WebRtcSignalMessage) => void): () => void {
+    this.webrtcListeners.add(cb);
+    return () => this.webrtcListeners.delete(cb);
   }
 
   broadcast(event: RealtimePayload): void {
@@ -772,7 +862,8 @@ class SparkleRealtimeService {
 
     this.lastFullSyncAt = Date.now();
     try {
-      const cutoffIso = new Date(Date.now() - 45 * 86400000).toISOString();
+      // Narrow initial sync window to 14 days to stay comfortably inside Supabase Free Tier bandwidth
+      const cutoffIso = new Date(Date.now() - 14 * 86400000).toISOString();
       const [roomsRes, partsRes, subsRes, exRes, matsRes, profRes, schedRes] = await Promise.all([
         client
           .from('practice_rooms')
@@ -868,6 +959,11 @@ class SparkleRealtimeService {
       }
 
       this.lastSyncError = '';
+      dailyBandwidthGuard.recordTraffic(
+        'db',
+        dailyBandwidthGuard.estimatePayloadBytes(bundle, false),
+        true
+      );
       return bundle;
     } catch (err) {
       this.lastSyncError = err instanceof Error ? err.message : 'Lỗi đồng bộ Supabase';
@@ -917,12 +1013,60 @@ class SparkleRealtimeService {
       }
       if (Array.isArray(data) && data.length > 0) {
         this.lastSyncError = '';
+        dailyBandwidthGuard.recordTraffic(
+          'db',
+          dailyBandwidthGuard.estimatePayloadBytes(data[0], false),
+          true
+        );
         return mapPracticeRoomRow(data[0] as DbRecord);
       }
     } catch (e) {
       this.lastSyncError = e instanceof Error ? e.message : 'Lỗi mạng';
     }
     return null;
+  }
+
+  async fetchRoomStatusLightweight(
+    roomId: string,
+    isStudentMode = true
+  ): Promise<{
+    status: PracticeRoom['status'];
+    allowRejoin: boolean;
+    roomCode: string;
+    openedAt: string | null;
+    closedAt: string | null;
+    teacherId: string;
+  } | null> {
+    if (!roomId) return null;
+    const client = this.getSupabaseClient(undefined, isStudentMode);
+    if (!client) return null;
+    try {
+      const { data, error } = await client
+        .from('practice_rooms')
+        .select('status, allow_rejoin, room_code, opened_at, closed_at, teacher_id')
+        .eq('id', roomId)
+        .single();
+      if (error || !data) return null;
+      dailyBandwidthGuard.recordTraffic(
+        'db',
+        dailyBandwidthGuard.estimatePayloadBytes(data, false),
+        true
+      );
+      const rec = data as DbRecord;
+      const rawStatus = String(rec.status || 'closed');
+      const status: PracticeRoom['status'] =
+        rawStatus === 'open' || rawStatus === 'draft' ? rawStatus : 'closed';
+      return {
+        status,
+        allowRejoin: rec.allow_rejoin !== false,
+        roomCode: String(rec.room_code || ''),
+        openedAt: rec.opened_at ? String(rec.opened_at) : null,
+        closedAt: rec.closed_at ? String(rec.closed_at) : null,
+        teacherId: String(rec.teacher_id || ''),
+      };
+    } catch {
+      return null;
+    }
   }
 
   async fetchExercisesForRoom(roomId: string, isStudentMode = true): Promise<ExerciseItem[]> {
@@ -1136,6 +1280,23 @@ class SparkleRealtimeService {
       await client.from('room_participants').update(patch).eq('id', id);
     } catch {
       // Ignore
+    }
+  }
+
+  async clearRoomParticipantsInSupabase(roomId: string): Promise<void> {
+    if (!roomId) return;
+    this.clearTeacherLiveChannelsForRoom(roomId);
+    const client = this.getSupabaseClient();
+    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    const nowIso = new Date().toISOString();
+    try {
+      await client
+        .from('room_participants')
+        .update({ status: 'removed', removed_at: nowIso })
+        .eq('room_id', roomId)
+        .neq('status', 'removed');
+    } catch {
+      // Ignore network/RLS errors; sessionTokenHash filtering still isolates new sessions
     }
   }
 
@@ -1507,14 +1668,37 @@ class SparkleRealtimeService {
     const client = this.getSupabaseClient(undefined, isStudentMode);
     if (!client || !roomId) return null;
     const existing = this.roomCtrlChannels.get(roomId);
-    if (existing) return existing;
+    if (existing) {
+      if (callbacks) {
+        existing.callbacks = {
+          onRoomStatusChanged: callbacks.onRoomStatusChanged || existing.callbacks?.onRoomStatusChanged,
+          onBroadcastEvent: callbacks.onBroadcastEvent || existing.callbacks?.onBroadcastEvent,
+        };
+      }
+      return existing;
+    }
+
+    const entry = {
+      ch: null as unknown as RealtimeChannel,
+      ready: false,
+      callbacks,
+      queue: [] as Array<{ eventType: string; payload: Record<string, unknown>; ts: number }>,
+    };
 
     const ch = client
       .channel(`sparkle-room-ctrl-${roomId}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'sparkle_ctrl' }, ({ payload }) => {
         const msg = payload as { eventType?: string; payload?: Record<string, unknown> } | undefined;
         if (msg?.eventType) {
-          callbacks?.onBroadcastEvent?.(msg.eventType, msg.payload || {});
+          dailyBandwidthGuard.recordTraffic(
+            'signal',
+            dailyBandwidthGuard.estimatePayloadBytes(msg.payload || {}, false),
+            true
+          );
+          if (msg.eventType === 'WEBRTC_SIGNAL' && msg.payload) {
+            this.emitWebRtcSignal(msg.payload as unknown as WebRtcSignalMessage);
+          }
+          entry.callbacks?.onBroadcastEvent?.(msg.eventType, msg.payload || {});
         }
       });
 
@@ -1533,7 +1717,7 @@ class SparkleRealtimeService {
             const rawStatus = String(rec.status || 'closed');
             const status: PracticeRoom['status'] =
               rawStatus === 'open' || rawStatus === 'draft' ? rawStatus : 'closed';
-            callbacks?.onRoomStatusChanged?.(
+            entry.callbacks?.onRoomStatusChanged?.(
               String(rec.id || roomId),
               String(rec.room_code || ''),
               status
@@ -1543,11 +1727,7 @@ class SparkleRealtimeService {
       );
     }
 
-    const entry = {
-      ch,
-      ready: false,
-      queue: [] as Array<{ eventType: string; payload: Record<string, unknown>; ts: number }>,
-    };
+    entry.ch = ch;
     this.roomCtrlChannels.set(roomId, entry);
 
     ch.subscribe((status) => {
@@ -1582,6 +1762,17 @@ class SparkleRealtimeService {
       .on('broadcast', { event: 'sparkle_live' }, ({ payload }) => {
         const msg = payload as { eventType?: string; payload?: Record<string, unknown> } | undefined;
         if (msg?.eventType) {
+          if (role === 'teacher') {
+            const p = msg.payload || {};
+            const hasImage = Boolean(p.iframeSnapshotUrl || p.canvasDataUrl);
+            const hasPhoto = Boolean(p.photoDataUrl);
+            const cat = hasImage ? 'frame' : hasPhoto ? 'photo' : 'signal';
+            dailyBandwidthGuard.recordTraffic(
+              cat,
+              dailyBandwidthGuard.estimatePayloadBytes(p, false),
+              true
+            );
+          }
           onLiveEvent?.(msg.eventType, msg.payload || {});
         }
       });
@@ -1641,6 +1832,40 @@ class SparkleRealtimeService {
       roomId,
       ts: Date.now(),
     });
+    this.broadcast({ type: 'teacher_sync_request', roomId });
+  }
+
+  ensureTeacherSubscribedToParticipant(
+    roomId: string,
+    studentId: string,
+    onLiveEvent?: (eventType: string, payload: Record<string, unknown>) => void
+  ): void {
+    if (!roomId || !studentId || this.activeTeacherRoomId !== roomId) return;
+    this.ensureStudentLiveChannel(roomId, studentId, 'teacher', false, onLiveEvent);
+  }
+
+  requestRoomSync(roomId: string): void {
+    if (!roomId) return;
+    this.sendRoomCtrlBroadcast(roomId, 'TEACHER_SYNC_REQUEST', {
+      roomId,
+      ts: Date.now(),
+    });
+    this.broadcast({ type: 'teacher_sync_request', roomId });
+  }
+
+  clearTeacherLiveChannelsForRoom(roomId: string): void {
+    const client = this.getSupabaseClient();
+    if (!client || !roomId) return;
+    for (const [k, entry] of this.studentLiveChannels.entries()) {
+      if (entry.roomId === roomId) {
+        try {
+          void client.removeChannel(entry.ch);
+        } catch {
+          // Ignore
+        }
+        this.studentLiveChannels.delete(k);
+      }
+    }
   }
 
   detachTeacherFromRoom(): void {
@@ -1729,12 +1954,42 @@ class SparkleRealtimeService {
     const msg = { eventType, payload, ts: Date.now() };
     const entry = this.getOrJoinRoomCtrlChannel(roomId, isStudentMode);
     if (!entry) return;
+    dailyBandwidthGuard.recordTraffic(
+      'signal',
+      dailyBandwidthGuard.estimatePayloadBytes(payload, false),
+      true
+    );
     if (entry.ready) {
       entry.ch.send({ type: 'broadcast', event: 'sparkle_ctrl', payload: msg }).catch(() => {});
     } else {
       entry.queue.push(msg);
       if (entry.queue.length > 15) entry.queue.shift();
     }
+  }
+
+  sendTeacherFocusStudent(roomId: string, studentId: string | null): void {
+    if (!roomId) return;
+    const payload = { roomId, studentId, ts: Date.now() };
+    this.broadcast({ type: 'teacher_focus_student', roomId, payload });
+    this.sendRoomCtrlBroadcast(roomId, 'TEACHER_FOCUS_STUDENT', payload, false);
+  }
+
+  sendRoomEconomyMode(roomId: string, economyMode: boolean): void {
+    if (!roomId) return;
+    const payload = { roomId, economyMode, ts: Date.now() };
+    this.broadcast({ type: 'room_economy_mode', roomId, payload });
+    this.sendRoomCtrlBroadcast(roomId, 'ROOM_ECONOMY_MODE', payload, false);
+  }
+
+  sendWebRtcSignal(msg: WebRtcSignalMessage, isStudentMode = false): void {
+    if (!msg.roomId) return;
+    this.broadcast({ type: 'webrtc_signal', roomId: msg.roomId, payload: msg });
+    this.sendRoomCtrlBroadcast(
+      msg.roomId,
+      'WEBRTC_SIGNAL',
+      msg as unknown as Record<string, unknown>,
+      isStudentMode
+    );
   }
 
   sendStudentLiveProgress(
@@ -1744,13 +1999,93 @@ class SparkleRealtimeService {
     isStudentMode = true
   ): void {
     const msg = { eventType: 'STUDENT_LIVE_PROGRESS', payload, ts: Date.now() };
+    // Instant same-browser tab relay (works even in preview / offline, 0 Supabase data)
+    this.broadcast({
+      type: 'student_live_progress',
+      roomId,
+      payload,
+    });
     const entry = this.ensureStudentLiveChannel(roomId, studentId, 'student', isStudentMode);
     if (!entry) return;
+    const hasImage = Boolean(payload.iframeSnapshotUrl || payload.canvasDataUrl);
+    const hasPhoto = Boolean(payload.photoDataUrl);
+    const cat = hasImage ? 'frame' : hasPhoto ? 'photo' : 'signal';
+    dailyBandwidthGuard.recordTraffic(
+      cat,
+      dailyBandwidthGuard.estimatePayloadBytes(payload, false),
+      true
+    );
     if (entry.ready) {
       entry.ch.send({ type: 'broadcast', event: 'sparkle_live', payload: msg }).catch(() => {});
     } else {
       entry.pendingLatest = msg;
     }
+  }
+
+  sendParticipantJoined(
+    roomId: string,
+    participant: Participant,
+    isStudentMode = true
+  ): void {
+    if (!roomId || !participant) return;
+    this.broadcast({
+      type: 'participant_joined',
+      roomId,
+      payload: participant,
+    });
+    this.sendRoomCtrlBroadcast(
+      roomId,
+      'PARTICIPANT_JOINED',
+      {
+        roomId,
+        participant,
+        ts: Date.now(),
+      },
+      isStudentMode
+    );
+  }
+
+  sendSubmissionAdded(
+    roomId: string,
+    submission: Submission,
+    isStudentMode = true
+  ): void {
+    if (!roomId || !submission) return;
+    this.broadcast({
+      type: 'submission_added',
+      roomId,
+      payload: submission,
+    });
+    this.sendRoomCtrlBroadcast(
+      roomId,
+      'SUBMISSION_ADDED',
+      {
+        roomId,
+        submission,
+        ts: Date.now(),
+      },
+      isStudentMode
+    );
+  }
+
+  sendRoomStatusChanged(payload: {
+    roomId: string;
+    roomCode: string;
+    previousRoomCode?: string;
+    status: PracticeRoom['status'];
+    reason?: 'manual' | 'auto_15m' | 'rotated';
+    teacherId?: string;
+    teacherName?: string;
+    openedAt?: string | null;
+    autoCloseAt?: string | null;
+  }): void {
+    const wire = { ...payload, ts: Date.now() };
+    this.broadcast({
+      type: 'room_status_changed',
+      roomId: payload.roomId,
+      payload: wire,
+    });
+    this.broadcastAdminEvent('ROOM_STATUS_CHANGED', wire);
   }
 
   broadcastAdminEvent(eventType: string, payload: Record<string, unknown>): void {

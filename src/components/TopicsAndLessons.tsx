@@ -10,7 +10,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ALL_LESSONS, TOPICS } from '../data/sparkleCurriculum';
-import { MaterialItem, PracticeRoom } from '../types';
+import { MaterialItem, PracticeRoom, UserAccount } from '../types';
+import { isRoomAutoExpired } from '../utils/roomSession';
 
 interface TopicsPageProps {
   materials: MaterialItem[];
@@ -123,6 +124,7 @@ interface LessonsPageProps {
   onChangeTopicFilter: (topicId: string) => void;
   materials: MaterialItem[];
   practiceRooms: Record<string, PracticeRoom>;
+  currentAccount?: UserAccount;
   onOpenLesson: (lessonId: string) => void;
 }
 
@@ -131,6 +133,7 @@ export const LessonsPage: React.FC<LessonsPageProps> = ({
   onChangeTopicFilter,
   materials,
   practiceRooms,
+  currentAccount,
   onOpenLesson,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -226,7 +229,13 @@ export const LessonsPage: React.FC<LessonsPageProps> = ({
           {filteredLessons.map((lesson) => {
             const matCount = materials.filter((m) => m.lessonId === lesson.id).length;
             const openRooms = Object.values(practiceRooms).filter(
-              (r) => r.lessonId === lesson.id && r.status === 'open'
+              (r) =>
+                r.lessonId === lesson.id &&
+                r.status === 'open' &&
+                !isRoomAutoExpired(r) &&
+                (!currentAccount ||
+                  currentAccount.role === 'admin' ||
+                  r.teacherId === currentAccount.id)
             ).length;
             return (
               <button

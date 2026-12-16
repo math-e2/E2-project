@@ -18,11 +18,20 @@ import {
   BUILTIN_QUESTIONS_BY_TOPIC,
   detectMaterialFormat,
   extractBaseRoomKey,
-  generateRoomCode,
   getBaseRoomKey,
   getLessonById,
   normalizeMaterialInputUrl,
+  resolveRuntimeUrl,
 } from './data/sparkleCurriculum';
+import {
+  ROOM_AUTO_CLOSE_MS,
+  RoomCloseReason,
+  clearClosedRoomCode,
+  generateUniqueRoomCode,
+  isParticipantInActiveSession,
+  isRoomAutoExpired,
+  markRoomCodeClosed,
+} from './utils/roomSession';
 import {
   SupabaseSyncBundle,
   clearAllFileBlobs,
@@ -87,9 +96,37 @@ export default function App() {
   const [selectedTopicFilter, setSelectedTopicFilter] = useState<string>('all');
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [initialRoomNumber, setInitialRoomNumber] = useState<number | null>(null);
+  const [initialRoomTeacherId, setInitialRoomTeacherId] = useState<string | null>(null);
   const [studentRoomCode, setStudentRoomCode] = useState<string | null>(() =>
     detectInitialStudentRoomCode()
   );
+
+  // Keep studentRoomCode synchronized with browser navigation / new links on the same machine
+  const navigateToStudentRoomCode = useCallback((rawCode: string | null) => {
+    const cleaned = rawCode ? rawCode.trim().toUpperCase() : null;
+    setStudentRoomCode(cleaned);
+    try {
+      const url = new URL(window.location.href);
+      if (cleaned) {
+        url.searchParams.set('student_room', '1');
+        url.searchParams.set('code', cleaned);
+      } else {
+        url.searchParams.delete('student_room');
+        url.searchParams.delete('code');
+      }
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setStudentRoomCode(detectInitialStudentRoomCode());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Modals
   const [uploadModalState, setUploadModalState] = useState<{
@@ -117,6 +154,9 @@ export default function App() {
     participantsRef.current = appState.participants;
   }, [appState.participants]);
 
+  const isStudentModeRef = useRef<boolean>(studentRoomCode !== null);
+  isStudentModeRef.current = studentRoomCode !== null;
+
   const addToast = useCallback(
     (message: string, type: 'success' | 'error' | 'info' = 'success') => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -139,9 +179,12 @@ export default function App() {
     (updater: (prev: AppState) => AppState, broadcastSync = true) => {
       setAppState((prev) => {
         const next = updater(prev);
-        saveAppState(next);
-        if (broadcastSync) {
-          realtimeService.broadcast({ type: 'state_sync', payload: next });
+        // Student tabs must NEVER overwrite teacher's shared localStorage or broadcast full state_sync
+        if (!isStudentModeRef.current) {
+          saveAppState(next);
+          if (broadcastSync) {
+            realtimeService.broadcast({ type: 'state_sync', payload: next });
+          }
         }
         return next;
       });
@@ -174,64 +217,326 @@ export default function App() {
     [updateAppState]
   );
 
-  const handleLiveStudentBroadcast = useCallback(
-    (eventType: string, payload: Record<string, unknown>) => {
-      if (eventType !== 'STUDENT_LIVE_PROGRESS') return;
-      const stuId = String(payload.studentId || '');
-      if (!stuId) return;
-      updateAppState(
-        (prev) => ({
+  const upsertIncomingParticipant = useCallback(
+    (incoming: Participant) => {
+      if (!incoming || !incoming.id || !incoming.roomId) return;
+      let accepted = false;
+      updateAppState((prev) => {
+        const targetRoom = prev.practiceRooms[incoming.roomId];
+        if (targetRoom && !isParticipantInActiveSession(incoming, targetRoom)) {
+          return prev;
+        }
+        accepted = true;
+        const idx = prev.participants.findIndex(
+          (p) =>
+            p.id === incoming.id ||
+            (p.roomId === incoming.roomId && p.studentId === incoming.studentId)
+        );
+        if (idx === -1) {
+          return { ...prev, participants: [...prev.participants, incoming] };
+        }
+        const existing = prev.participants[idx];
+        const merged: Participant = {
+          ...existing,
+          ...incoming,
+          latestIframeUrl: incoming.latestIframeUrl || existing.latestIframeUrl,
+          latestCanvasUrl: incoming.latestCanvasUrl || existing.latestCanvasUrl,
+          latestPhotoUrl: incoming.latestPhotoUrl || existing.latestPhotoUrl,
+          liveFields: incoming.liveFields || existing.liveFields,
+          liveExerciseTitle: incoming.liveExerciseTitle || existing.liveExerciseTitle,
+          screenStatus: incoming.screenStatus || existing.screenStatus,
+          bonusPoints: existing.bonusPoints || incoming.bonusPoints || 0,
+        };
+        return {
           ...prev,
-          participants: prev.participants.map((p) => {
-            if (p.studentId !== stuId) return p;
-            const incomingActivity = Array.isArray(payload.liveActivity)
-              ? (payload.liveActivity as Participant['liveActivity'])
-              : typeof payload.liveActivity === 'string' && payload.liveActivity
-              ? [
-                  ...(p.liveActivity || []).slice(-4),
-                  {
-                    type: payload.liveActivity,
-                    label: payload.liveActivity,
-                    time: new Date().toLocaleTimeString('vi-VN'),
-                  },
-                ]
-              : p.liveActivity;
-            return {
-              ...p,
-              lastSeenAt: new Date().toISOString(),
-              latestCanvasUrl:
-                typeof payload.canvasDataUrl === 'string' && payload.canvasDataUrl
-                  ? payload.canvasDataUrl
-                  : p.latestCanvasUrl,
-              latestPhotoUrl:
-                typeof payload.photoDataUrl === 'string' && payload.photoDataUrl
-                  ? payload.photoDataUrl
-                  : p.latestPhotoUrl,
-              liveActivity: incomingActivity,
-              liveFields:
-                typeof payload.textAnswer === 'string'
-                  ? { ...(p.liveFields || {}), textAnswer: payload.textAnswer }
-                  : p.liveFields,
-            };
-          }),
-        }),
-        false
-      );
+          participants: prev.participants.map((p, i) => (i === idx ? merged : p)),
+        };
+      }, false);
+
+      if (accepted && !isStudentModeRef.current) {
+        realtimeService.ensureTeacherSubscribedToParticipant(
+          incoming.roomId,
+          incoming.studentId,
+          handleLiveStudentBroadcastRef.current
+        );
+      }
     },
     [updateAppState]
   );
 
-  // Same-browser tab sync via BroadcastChannel
+  const handleLiveStudentBroadcastRef = useRef<
+    (eventType: string, payload: Record<string, unknown>) => void
+  >(() => {});
+
+  const handleLiveStudentBroadcast = useCallback(
+    (eventType: string, payload: Record<string, unknown>) => {
+      if (eventType === 'PARTICIPANT_JOINED' && payload?.participant) {
+        upsertIncomingParticipant(payload.participant as Participant);
+        return;
+      }
+
+      if (eventType === 'SUBMISSION_ADDED' && payload?.submission) {
+        const sub = payload.submission as Submission;
+        if (sub?.id) {
+          updateAppState((prev) => {
+            const exists = prev.submissions.some((s) => s.id === sub.id);
+            return {
+              ...prev,
+              submissions: exists
+                ? prev.submissions.map((s) => (s.id === sub.id ? sub : s))
+                : [...prev.submissions, sub],
+            };
+          }, false);
+        }
+        return;
+      }
+
+      if (eventType !== 'STUDENT_LIVE_PROGRESS') return;
+      const stuId = String(payload.studentId || '');
+      if (!stuId) return;
+      const payloadRoomId = typeof payload.roomId === 'string' ? payload.roomId : '';
+      const payloadRoomCode =
+        typeof payload.roomCode === 'string' ? payload.roomCode.trim().toUpperCase() : '';
+      const incomingFields =
+        payload.liveFields && typeof payload.liveFields === 'object'
+          ? (payload.liveFields as Record<string, string>)
+          : null;
+      const incomingText = typeof payload.textAnswer === 'string' ? payload.textAnswer.trim() : '';
+
+      let autoSubscribedRoomId = '';
+      updateAppState(
+        (prev) => {
+          const matchedRoom = payloadRoomId ? prev.practiceRooms[payloadRoomId] : undefined;
+          if (matchedRoom) {
+            if (matchedRoom.status === 'closed') return prev;
+            if (
+              payloadRoomCode &&
+              matchedRoom.roomCode &&
+              payloadRoomCode !== matchedRoom.roomCode.toUpperCase()
+            ) {
+              return prev;
+            }
+          }
+
+          const existingIdx = prev.participants.findIndex(
+            (p) => p.studentId === stuId && (!payloadRoomId || p.roomId === payloadRoomId)
+          );
+
+          // Auto-register student if they sent a live frame for the current open room before DB sync caught up
+          if (existingIdx === -1) {
+            if (!payloadRoomId || !matchedRoom || matchedRoom.status !== 'open') return prev;
+            const autoName =
+              typeof payload.studentName === 'string' && payload.studentName.trim()
+                ? payload.studentName.trim()
+                : 'Học sinh';
+            const nowIso = new Date().toISOString();
+            const created: Participant = {
+              id: `${payloadRoomId}__${stuId}`,
+              roomId: payloadRoomId,
+              studentId: stuId,
+              studentName: autoName,
+              sessionTokenHash: matchedRoom.roomCode || payloadRoomCode || 'session_ok',
+              status: 'active',
+              joinedAt: nowIso,
+              lastSeenAt: nowIso,
+              bonusPoints: 0,
+              screenStatus:
+                typeof payload.screenStatus === 'string' && payload.screenStatus
+                  ? payload.screenStatus
+                  : 'sharing',
+              liveExerciseTitle:
+                typeof payload.exerciseTitle === 'string' ? payload.exerciseTitle : undefined,
+              latestIframeUrl:
+                typeof payload.iframeSnapshotUrl === 'string'
+                  ? payload.iframeSnapshotUrl
+                  : undefined,
+              latestCanvasUrl:
+                typeof payload.canvasDataUrl === 'string' ? payload.canvasDataUrl : undefined,
+              latestPhotoUrl:
+                typeof payload.photoDataUrl === 'string' ? payload.photoDataUrl : undefined,
+              liveFields: incomingFields || (incomingText ? { 'Đáp án tự luận': incomingText } : undefined),
+            };
+            autoSubscribedRoomId = payloadRoomId;
+            return {
+              ...prev,
+              participants: [...prev.participants, created],
+            };
+          }
+
+          return {
+            ...prev,
+            participants: prev.participants.map((p, idx) => {
+              if (idx !== existingIdx) return p;
+              const incomingActivity = Array.isArray(payload.liveActivity)
+                ? (payload.liveActivity as Participant['liveActivity'])
+                : typeof payload.liveActivity === 'string' && payload.liveActivity
+                ? [
+                    ...(p.liveActivity || []).slice(-6),
+                    {
+                      type: payload.liveActivity,
+                      label: payload.liveActivity,
+                      time: new Date().toLocaleTimeString('vi-VN'),
+                    },
+                  ]
+                : p.liveActivity;
+
+              let nextLiveFields = p.liveFields;
+              if (incomingFields) {
+                nextLiveFields = { ...incomingFields };
+                if (incomingText) {
+                  nextLiveFields['Đáp án tự luận'] = incomingText;
+                }
+              } else if (incomingText) {
+                nextLiveFields = { ...(p.liveFields || {}), 'Đáp án tự luận': incomingText };
+              }
+
+              return {
+                ...p,
+                lastSeenAt: new Date().toISOString(),
+                screenStatus:
+                  typeof payload.screenStatus === 'string' && payload.screenStatus
+                    ? payload.screenStatus
+                    : p.screenStatus || 'sharing',
+                liveExerciseTitle:
+                  typeof payload.exerciseTitle === 'string' && payload.exerciseTitle
+                    ? payload.exerciseTitle
+                    : p.liveExerciseTitle,
+                latestIframeUrl:
+                  typeof payload.iframeSnapshotUrl === 'string' && payload.iframeSnapshotUrl
+                    ? payload.iframeSnapshotUrl
+                    : p.latestIframeUrl,
+                latestCanvasUrl:
+                  typeof payload.canvasDataUrl === 'string' && payload.canvasDataUrl
+                    ? payload.canvasDataUrl
+                    : p.latestCanvasUrl,
+                latestPhotoUrl:
+                  typeof payload.photoDataUrl === 'string' && payload.photoDataUrl
+                    ? payload.photoDataUrl
+                    : p.latestPhotoUrl,
+                liveActivity: incomingActivity,
+                liveFields: nextLiveFields,
+              };
+            }),
+          };
+        },
+        false
+      );
+
+      if (autoSubscribedRoomId && !isStudentModeRef.current) {
+        realtimeService.ensureTeacherSubscribedToParticipant(
+          autoSubscribedRoomId,
+          stuId,
+          handleLiveStudentBroadcastRef.current
+        );
+      }
+    },
+    [updateAppState, upsertIncomingParticipant]
+  );
+
+  handleLiveStudentBroadcastRef.current = handleLiveStudentBroadcast;
+
+  // Same-browser tab sync via BroadcastChannel (state + live student HTML progress + joins)
   useEffect(() => {
     const unsub = realtimeService.subscribe((event) => {
       if (event.type === 'state_sync' && event.payload) {
         const remote = event.payload as AppState;
-        setAppState(remote);
-        saveAppState(remote);
+        setAppState((prev) => {
+          // Preserve volatile live screenshots when another teacher tab pushes slimmed state
+          const mergedParticipants = remote.participants.map((rp) => {
+            const local = prev.participants.find((lp) => lp.id === rp.id);
+            if (!local) return rp;
+            return {
+              ...rp,
+              latestIframeUrl: rp.latestIframeUrl || local.latestIframeUrl,
+              latestCanvasUrl: rp.latestCanvasUrl || local.latestCanvasUrl,
+              latestPhotoUrl: rp.latestPhotoUrl || local.latestPhotoUrl,
+              liveFields: rp.liveFields || local.liveFields,
+              screenStatus: rp.screenStatus || local.screenStatus,
+            };
+          });
+          const merged = { ...remote, participants: mergedParticipants };
+          if (!isStudentModeRef.current) {
+            saveAppState(merged);
+          }
+          return merged;
+        });
+      } else if (event.type === 'participant_joined' && event.payload) {
+        upsertIncomingParticipant(event.payload as Participant);
+      } else if (event.type === 'submission_added' && event.payload) {
+        const sub = event.payload as Submission;
+        if (sub?.id) {
+          updateAppState((prev) => {
+            const exists = prev.submissions.some((s) => s.id === sub.id);
+            return {
+              ...prev,
+              submissions: exists
+                ? prev.submissions.map((s) => (s.id === sub.id ? sub : s))
+                : [...prev.submissions, sub],
+            };
+          }, false);
+        }
+      } else if (event.type === 'student_live_progress' && event.payload) {
+        handleLiveStudentBroadcast(
+          'STUDENT_LIVE_PROGRESS',
+          event.payload as Record<string, unknown>
+        );
+      } else if (event.type === 'room_status_changed' && event.payload) {
+        const p = event.payload as {
+          roomId?: string;
+          roomCode?: string;
+          previousRoomCode?: string;
+          status?: PracticeRoom['status'];
+          reason?: RoomCloseReason;
+          teacherId?: string;
+          teacherName?: string;
+          openedAt?: string | null;
+          autoCloseAt?: string | null;
+        };
+        if (p.previousRoomCode) {
+          markRoomCodeClosed(p.previousRoomCode, 'rotated', {
+            roomId: p.roomId,
+            teacherId: p.teacherId,
+            teacherName: p.teacherName,
+            replacedByCode: p.roomCode,
+          });
+        }
+        if (p.status === 'closed' && p.roomCode) {
+          markRoomCodeClosed(p.roomCode, p.reason || 'manual', {
+            roomId: p.roomId,
+            teacherId: p.teacherId,
+            teacherName: p.teacherName,
+          });
+        }
+        if (p.roomId) {
+          const shouldClearOldParts =
+            p.status === 'closed' || Boolean(p.previousRoomCode) || p.reason === 'rotated';
+          updateAppState((prev) => {
+            const existing = prev.practiceRooms[p.roomId!];
+            if (!existing) return prev;
+            const nextRoom: PracticeRoom = {
+              ...existing,
+              status: p.status || existing.status,
+              roomCode: p.roomCode || existing.roomCode,
+              openedAt: p.openedAt !== undefined ? p.openedAt : existing.openedAt,
+              autoCloseAt: p.autoCloseAt !== undefined ? p.autoCloseAt : existing.autoCloseAt,
+              closedAt: p.status === 'closed' ? new Date().toISOString() : null,
+            };
+            return {
+              ...prev,
+              practiceRooms: {
+                ...prev.practiceRooms,
+                [p.roomId!]: nextRoom,
+              },
+              participants: shouldClearOldParts
+                ? prev.participants.filter((part) => part.roomId !== p.roomId)
+                : prev.participants,
+            };
+          }, false);
+        }
       }
     });
     return unsub;
-  }, []);
+  }, [handleLiveStudentBroadcast, updateAppState, upsertIncomingParticipant]);
 
   // Supabase Session Restore, Full Sync & Global Admin Realtime
   useEffect(() => {
@@ -288,6 +593,18 @@ export default function App() {
             };
           }
           if (!row) return prev;
+          const targetRoom = prev.practiceRooms[row.roomId];
+          if (targetRoom && !isParticipantInActiveSession(row, targetRoom)) {
+            return {
+              ...prev,
+              participants: prev.participants.filter((p) => p.id !== row.id),
+            };
+          }
+          realtimeService.ensureTeacherSubscribedToParticipant(
+            row.roomId,
+            row.studentId,
+            handleLiveStudentBroadcast
+          );
           const idx = prev.participants.findIndex((p) => p.id === row.id);
           if (idx === -1) {
             return { ...prev, participants: [...prev.participants, row] };
@@ -295,8 +612,12 @@ export default function App() {
           const merged = {
             ...prev.participants[idx],
             ...row,
+            latestIframeUrl: prev.participants[idx].latestIframeUrl,
             latestCanvasUrl: prev.participants[idx].latestCanvasUrl,
             latestPhotoUrl: prev.participants[idx].latestPhotoUrl,
+            liveFields: prev.participants[idx].liveFields,
+            liveExerciseTitle: prev.participants[idx].liveExerciseTitle,
+            screenStatus: prev.participants[idx].screenStatus,
             bonusPoints: prev.participants[idx].bonusPoints || row.bonusPoints || 0,
           };
           return {
@@ -370,43 +691,106 @@ export default function App() {
     };
   }, [studentRoomCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleAttachRoomRealtime = useCallback(
+  const syncRoomParticipantsFromServer = useCallback(
     (roomId: string) => {
       void realtimeService.syncSingleRoomData(roomId).then((res) => {
         if (!res) return;
         updateAppState((prev) => {
+          const targetRoom = prev.practiceRooms[roomId];
           const othersParts = prev.participants.filter((p) => p.roomId !== roomId);
-          const mergedParts = res.participants.map((rp) => {
-            const localP = prev.participants.find((lp) => lp.id === rp.id);
-            return localP
-              ? {
-                  ...rp,
-                  latestCanvasUrl: localP.latestCanvasUrl || rp.latestCanvasUrl,
-                  latestPhotoUrl: localP.latestPhotoUrl || rp.latestPhotoUrl,
-                  bonusPoints: localP.bonusPoints || rp.bonusPoints || 0,
-                }
-              : rp;
+          const validRemoteParts = res.participants.filter((rp) =>
+            isParticipantInActiveSession(rp, targetRoom)
+          );
+          const mergedById = new Map<string, Participant>();
+
+          // Preserve active local participants for the current roomCode that may still be flushing to DB
+          prev.participants
+            .filter((lp) => lp.roomId === roomId && isParticipantInActiveSession(lp, targetRoom))
+            .forEach((lp) => mergedById.set(lp.id, lp));
+
+          validRemoteParts.forEach((rp) => {
+            const localP = mergedById.get(rp.id);
+            realtimeService.ensureTeacherSubscribedToParticipant(
+              roomId,
+              rp.studentId,
+              handleLiveStudentBroadcast
+            );
+            mergedById.set(
+              rp.id,
+              localP
+                ? {
+                    ...rp,
+                    latestIframeUrl: localP.latestIframeUrl || rp.latestIframeUrl,
+                    latestCanvasUrl: localP.latestCanvasUrl || rp.latestCanvasUrl,
+                    latestPhotoUrl: localP.latestPhotoUrl || rp.latestPhotoUrl,
+                    liveFields: localP.liveFields || rp.liveFields,
+                    liveExerciseTitle: localP.liveExerciseTitle || rp.liveExerciseTitle,
+                    screenStatus: localP.screenStatus || rp.screenStatus,
+                    bonusPoints: localP.bonusPoints || rp.bonusPoints || 0,
+                  }
+                : rp
+            );
           });
+
           const othersSubs = prev.submissions.filter((s) => s.roomId !== roomId);
           return {
             ...prev,
-            participants: [...othersParts, ...mergedParts],
+            participants: [...othersParts, ...Array.from(mergedById.values())],
             submissions: [...othersSubs, ...res.submissions],
           };
         }, false);
       });
+    },
+    [handleLiveStudentBroadcast, updateAppState]
+  );
+
+  const activeRoomPollRef = useRef<number | null>(null);
+
+  const handleAttachRoomRealtime = useCallback(
+    (roomId: string) => {
+      syncRoomParticipantsFromServer(roomId);
       realtimeService.attachTeacherToRoom(
         roomId,
         participantsRef.current,
         handleLiveStudentBroadcast
       );
+      if (activeRoomPollRef.current !== null) {
+        window.clearInterval(activeRoomPollRef.current);
+      }
+      activeRoomPollRef.current = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          syncRoomParticipantsFromServer(roomId);
+        }
+      }, 10_000);
     },
-    [handleLiveStudentBroadcast, updateAppState]
+    [handleLiveStudentBroadcast, syncRoomParticipantsFromServer]
   );
 
   const handleDetachRoomRealtime = useCallback(() => {
+    if (activeRoomPollRef.current !== null) {
+      window.clearInterval(activeRoomPollRef.current);
+      activeRoomPollRef.current = null;
+    }
     realtimeService.detachTeacherFromRoom();
   }, []);
+
+  const handleRequestSyncStudents = useCallback(
+    (roomId: string) => {
+      syncRoomParticipantsFromServer(roomId);
+      participantsRef.current
+        .filter((p) => p.roomId === roomId && p.status !== 'removed')
+        .forEach((p) => {
+          realtimeService.ensureTeacherSubscribedToParticipant(
+            roomId,
+            p.studentId,
+            handleLiveStudentBroadcast
+          );
+        });
+      realtimeService.requestRoomSync(roomId);
+      addToast('Đã đồng bộ danh sách & màn hình bài làm học sinh!', 'info');
+    },
+    [addToast, handleLiveStudentBroadcast, syncRoomParticipantsFromServer]
+  );
 
   // Material Handlers
   const handleSaveMaterial = async (payload: {
@@ -629,7 +1013,7 @@ export default function App() {
     }
     if (mat.url) {
       const a = document.createElement('a');
-      a.href = mat.url;
+      a.href = resolveRuntimeUrl(mat.url);
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       a.click();
@@ -668,40 +1052,205 @@ export default function App() {
     addToast('Đã lưu dặn dò Bài tập về nhà!', 'success');
   };
 
-  // Practice Room Handlers
+  const resolveTeacherName = useCallback(
+    (teacherId: string): string => {
+      const acc = accounts.find((a) => a.id === teacherId);
+      return acc?.name || (teacherId === currentAccount.id ? currentAccount.name : 'Giáo viên');
+    },
+    [accounts, currentAccount.id, currentAccount.name]
+  );
+
+  const closeRoomWithReason = useCallback(
+    (roomId: string, reason: 'manual' | 'auto_15m') => {
+      let closedRoom: PracticeRoom | null = null;
+      const nowIso = new Date().toISOString();
+      updateAppState((prev) => {
+        const room = prev.practiceRooms[roomId];
+        if (!room || room.status === 'closed') return prev;
+        const ownerName = resolveTeacherName(room.teacherId);
+        closedRoom = {
+          ...room,
+          teacherName: room.teacherName || ownerName,
+          status: 'closed',
+          closedAt: nowIso,
+          autoCloseAt: null,
+        };
+        return {
+          ...prev,
+          practiceRooms: {
+            ...prev.practiceRooms,
+            [roomId]: closedRoom,
+          },
+          // Clear previous session students from the closed room immediately
+          participants: prev.participants.filter((p) => p.roomId !== roomId),
+        };
+      });
+
+      if (closedRoom) {
+        const rm = closedRoom as PracticeRoom;
+        const ownerName = rm.teacherName || resolveTeacherName(rm.teacherId);
+        markRoomCodeClosed(rm.roomCode, reason, {
+          roomId: rm.id,
+          teacherId: rm.teacherId,
+          teacherName: ownerName,
+        });
+        void realtimeService.upsertPracticeRoom(rm);
+        void realtimeService.clearRoomParticipantsInSupabase(rm.id);
+        realtimeService.sendRoomStatusChanged({
+          roomId: rm.id,
+          roomCode: rm.roomCode,
+          status: 'closed',
+          reason,
+          teacherId: rm.teacherId,
+          teacherName: ownerName,
+          openedAt: rm.openedAt,
+          autoCloseAt: null,
+        });
+        void realtimeService.logActivity(
+          currentAccount.id,
+          currentAccount.name,
+          currentAccount.role,
+          reason === 'auto_15m' ? 'auto_close_room_15m' : 'close_room',
+          'practice_rooms',
+          rm.id,
+          { roomCode: rm.roomCode, reason }
+        );
+        if (reason === 'auto_15m') {
+          addToast(`Phòng ${rm.roomCode} đã tự động đóng sau 15 phút.`, 'info');
+        } else {
+          addToast(
+            `Đã đóng phòng ${rm.roomCode}. Học sinh không còn truy cập được bằng link cũ.`,
+            'info'
+          );
+        }
+      }
+    },
+    [addToast, currentAccount.id, currentAccount.name, currentAccount.role, resolveTeacherName, updateAppState]
+  );
+
+  // Automatic 15-minute room closer (scoped by teacher, or all rooms for Admin)
+  useEffect(() => {
+    if (studentRoomCode !== null) return;
+    const checkExpiredRooms = () => {
+      const now = Date.now();
+      const rooms = Object.values(appState.practiceRooms);
+      for (const rm of rooms) {
+        if (rm.status !== 'open') continue;
+        if (currentAccount.role !== 'admin' && rm.teacherId !== currentAccount.id) continue;
+        if (isRoomAutoExpired(rm, now)) {
+          closeRoomWithReason(rm.id, 'auto_15m');
+        }
+      }
+    };
+    checkExpiredRooms();
+    const timer = window.setInterval(checkExpiredRooms, 5000);
+    return () => window.clearInterval(timer);
+  }, [
+    appState.practiceRooms,
+    closeRoomWithReason,
+    currentAccount.id,
+    currentAccount.role,
+    studentRoomCode,
+  ]);
+
+  // Practice Room Handlers (Strictly isolated per teacher to avoid mix-ups)
   const ensureRoomOpen = useCallback(
     (lessonId: string, roomNumber: number, teacherIdOverride?: string): PracticeRoom => {
-      const targetTeacherId = teacherIdOverride || currentAccount.id;
+      const targetTeacherId =
+        currentAccount.role === 'admin' && teacherIdOverride
+          ? teacherIdOverride
+          : currentAccount.id;
+      const teacherName = resolveTeacherName(targetTeacherId);
       const roomId = `${lessonId}__r${roomNumber}__${targetTeacherId}`;
       const existing = appState.practiceRooms[roomId];
+      const existingCodes = Object.values(appState.practiceRooms).map((r) => r.roomCode);
+      const lesson = getLessonById(lessonId);
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const autoCloseIso = new Date(nowMs + ROOM_AUTO_CLOSE_MS).toISOString();
+
       if (existing) {
-        if (existing.status !== 'open') {
+        const expired = isRoomAutoExpired(existing, nowMs);
+        if (existing.status !== 'open' || expired) {
+          const prevCode = existing.roomCode;
+          const nextCode = generateUniqueRoomCode(lesson?.num || 50, roomNumber, [
+            ...existingCodes,
+            prevCode,
+          ]);
+          if (prevCode) {
+            markRoomCodeClosed(prevCode, expired ? 'auto_15m' : 'rotated', {
+              roomId,
+              teacherId: targetTeacherId,
+              teacherName,
+              replacedByCode: nextCode,
+            });
+          }
+          clearClosedRoomCode(nextCode);
           const updated: PracticeRoom = {
             ...existing,
+            teacherId: targetTeacherId,
+            teacherName,
+            roomCode: nextCode,
             status: 'open',
-            openedAt: new Date().toISOString(),
+            openedAt: nowIso,
+            closedAt: null,
+            autoCloseAt: autoCloseIso,
           };
           updateAppState((prev) => ({
             ...prev,
             practiceRooms: { ...prev.practiceRooms, [roomId]: updated },
+            participants: prev.participants.filter((p) => p.roomId !== roomId),
           }));
           void realtimeService.upsertPracticeRoom(updated);
+          void realtimeService.clearRoomParticipantsInSupabase(updated.id);
+          realtimeService.sendRoomStatusChanged({
+            roomId: updated.id,
+            roomCode: updated.roomCode,
+            previousRoomCode: prevCode,
+            status: 'open',
+            reason: 'rotated',
+            teacherId: targetTeacherId,
+            teacherName,
+            openedAt: nowIso,
+            autoCloseAt: autoCloseIso,
+          });
           return updated;
+        }
+        if (!existing.autoCloseAt || !existing.teacherName) {
+          const normalized: PracticeRoom = {
+            ...existing,
+            teacherName,
+            openedAt: existing.openedAt || nowIso,
+            autoCloseAt:
+              existing.autoCloseAt ||
+              new Date(
+                (existing.openedAt ? Date.parse(existing.openedAt) : nowMs) + ROOM_AUTO_CLOSE_MS
+              ).toISOString(),
+          };
+          updateAppState((prev) => ({
+            ...prev,
+            practiceRooms: { ...prev.practiceRooms, [roomId]: normalized },
+          }));
+          return normalized;
         }
         return existing;
       }
 
-      const lesson = getLessonById(lessonId);
+      const freshCode = generateUniqueRoomCode(lesson?.num || 50, roomNumber, existingCodes);
+      clearClosedRoomCode(freshCode);
       const created: PracticeRoom = {
         id: roomId,
         lessonId,
         roomNumber,
         teacherId: targetTeacherId,
-        roomCode: generateRoomCode(lesson?.num || 50, roomNumber),
+        teacherName,
+        roomCode: freshCode,
         status: 'open',
         allowRejoin: true,
-        createdAt: new Date().toISOString(),
-        openedAt: new Date().toISOString(),
+        createdAt: nowIso,
+        openedAt: nowIso,
+        closedAt: null,
+        autoCloseAt: autoCloseIso,
       };
       updateAppState((prev) => ({
         ...prev,
@@ -710,46 +1259,123 @@ export default function App() {
       void realtimeService.upsertPracticeRoom(created);
       return created;
     },
-    [appState.practiceRooms, currentAccount.id, updateAppState]
+    [
+      appState.practiceRooms,
+      currentAccount.id,
+      currentAccount.role,
+      resolveTeacherName,
+      updateAppState,
+    ]
   );
 
   const handleToggleRoomStatus = (roomId: string) => {
-    let updatedRoom: PracticeRoom | null = null;
-    updateAppState((prev) => {
-      const room = prev.practiceRooms[roomId];
-      if (!room) return prev;
-      const nextStatus: PracticeRoom['status'] = room.status === 'open' ? 'closed' : 'open';
-      updatedRoom = {
-        ...room,
-        status: nextStatus,
-        openedAt: nextStatus === 'open' ? new Date().toISOString() : room.openedAt,
-        closedAt: nextStatus === 'closed' ? new Date().toISOString() : room.closedAt,
-      };
-      return {
-        ...prev,
-        practiceRooms: {
-          ...prev.practiceRooms,
-          [roomId]: updatedRoom,
-        },
-      };
-    });
-    if (updatedRoom) {
-      const rm = updatedRoom as PracticeRoom;
-      void realtimeService.upsertPracticeRoom(rm);
-      realtimeService.broadcastAdminEvent('ROOM_STATUS_CHANGED', {
-        roomId: rm.id,
-        roomCode: rm.roomCode,
-        status: rm.status,
-      });
-      void realtimeService.logActivity(
-        currentAccount.id,
-        currentAccount.name,
-        currentAccount.role,
-        rm.status === 'open' ? 'open_room' : 'close_room',
-        'practice_rooms',
-        rm.id
-      );
+    const existing = appState.practiceRooms[roomId];
+    if (!existing) return;
+
+    if (existing.status === 'open') {
+      closeRoomWithReason(roomId, 'manual');
+      return;
     }
+
+    // Reopening a closed room ALWAYS issues a brand-new room code & fresh 15-minute timer
+    // so old links on the same or other devices can never re-enter the old room!
+    const lesson = getLessonById(existing.lessonId);
+    const existingCodes = Object.values(appState.practiceRooms).map((r) => r.roomCode);
+    const prevCode = existing.roomCode;
+    const newCode = generateUniqueRoomCode(lesson?.num || 50, existing.roomNumber, [
+      ...existingCodes,
+      prevCode,
+    ]);
+    const ownerName = existing.teacherName || resolveTeacherName(existing.teacherId);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const autoCloseIso = new Date(nowMs + ROOM_AUTO_CLOSE_MS).toISOString();
+
+    if (prevCode) {
+      markRoomCodeClosed(prevCode, 'rotated', {
+        roomId: existing.id,
+        teacherId: existing.teacherId,
+        teacherName: ownerName,
+        replacedByCode: newCode,
+      });
+    }
+    clearClosedRoomCode(newCode);
+
+    const reopened: PracticeRoom = {
+      ...existing,
+      teacherName: ownerName,
+      roomCode: newCode,
+      status: 'open',
+      openedAt: nowIso,
+      closedAt: null,
+      autoCloseAt: autoCloseIso,
+    };
+
+    updateAppState((prev) => ({
+      ...prev,
+      practiceRooms: {
+        ...prev.practiceRooms,
+        [roomId]: reopened,
+      },
+      // Fresh session starts with 0 old participants
+      participants: prev.participants.filter((p) => p.roomId !== roomId),
+    }));
+    void realtimeService.upsertPracticeRoom(reopened);
+    void realtimeService.clearRoomParticipantsInSupabase(reopened.id);
+    realtimeService.sendRoomStatusChanged({
+      roomId: reopened.id,
+      roomCode: reopened.roomCode,
+      previousRoomCode: prevCode,
+      status: 'open',
+      reason: 'rotated',
+      teacherId: reopened.teacherId,
+      teacherName: ownerName,
+      openedAt: nowIso,
+      autoCloseAt: autoCloseIso,
+    });
+    void realtimeService.logActivity(
+      currentAccount.id,
+      currentAccount.name,
+      currentAccount.role,
+      'open_room',
+      'practice_rooms',
+      reopened.id,
+      { roomCode: newCode, previousRoomCode: prevCode }
+    );
+    addToast(`Đã mở phòng mới (${newCode}) — tự đóng sau 15 phút!`, 'success');
+  };
+
+  const handleExtendRoomTimer = (roomId: string) => {
+    const existing = appState.practiceRooms[roomId];
+    if (!existing || existing.status !== 'open') return;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const autoCloseIso = new Date(nowMs + ROOM_AUTO_CLOSE_MS).toISOString();
+    const ownerName = existing.teacherName || resolveTeacherName(existing.teacherId);
+    const extended: PracticeRoom = {
+      ...existing,
+      teacherName: ownerName,
+      openedAt: nowIso,
+      autoCloseAt: autoCloseIso,
+    };
+    updateAppState((prev) => ({
+      ...prev,
+      practiceRooms: {
+        ...prev.practiceRooms,
+        [roomId]: extended,
+      },
+    }));
+    void realtimeService.upsertPracticeRoom(extended);
+    realtimeService.sendRoomStatusChanged({
+      roomId: extended.id,
+      roomCode: extended.roomCode,
+      status: 'open',
+      teacherId: extended.teacherId,
+      teacherName: ownerName,
+      openedAt: nowIso,
+      autoCloseAt: autoCloseIso,
+    });
+    addToast(`Đã gia hạn phòng ${extended.roomCode} thêm 15 phút!`, 'success');
   };
 
   const handleToggleAllowRejoin = (roomId: string) => {
@@ -772,27 +1398,60 @@ export default function App() {
   };
 
   const handleRegenerateRoomCode = (roomId: string) => {
-    let updatedRoom: PracticeRoom | null = null;
-    updateAppState((prev) => {
-      const room = prev.practiceRooms[roomId];
-      if (!room) return prev;
-      const lesson = getLessonById(room.lessonId);
-      updatedRoom = {
-        ...room,
-        roomCode: generateRoomCode(lesson?.num || 50, room.roomNumber),
-      };
-      return {
-        ...prev,
-        practiceRooms: {
-          ...prev.practiceRooms,
-          [roomId]: updatedRoom,
-        },
-      };
-    });
-    if (updatedRoom) {
-      void realtimeService.upsertPracticeRoom(updatedRoom);
+    const existing = appState.practiceRooms[roomId];
+    if (!existing) return;
+    const lesson = getLessonById(existing.lessonId);
+    const prevCode = existing.roomCode;
+    const existingCodes = Object.values(appState.practiceRooms).map((r) => r.roomCode);
+    const newCode = generateUniqueRoomCode(lesson?.num || 50, existing.roomNumber, [
+      ...existingCodes,
+      prevCode,
+    ]);
+    const ownerName = existing.teacherName || resolveTeacherName(existing.teacherId);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const autoCloseIso =
+      existing.status === 'open' ? new Date(nowMs + ROOM_AUTO_CLOSE_MS).toISOString() : null;
+
+    if (prevCode) {
+      markRoomCodeClosed(prevCode, 'rotated', {
+        roomId: existing.id,
+        teacherId: existing.teacherId,
+        teacherName: ownerName,
+        replacedByCode: newCode,
+      });
     }
-    addToast('Đã tạo mã phòng mới!', 'success');
+    clearClosedRoomCode(newCode);
+
+    const updatedRoom: PracticeRoom = {
+      ...existing,
+      teacherName: ownerName,
+      roomCode: newCode,
+      openedAt: existing.status === 'open' ? nowIso : existing.openedAt,
+      autoCloseAt: autoCloseIso,
+    };
+    updateAppState((prev) => ({
+      ...prev,
+      practiceRooms: {
+        ...prev.practiceRooms,
+        [roomId]: updatedRoom,
+      },
+      participants: prev.participants.filter((p) => p.roomId !== roomId),
+    }));
+    void realtimeService.upsertPracticeRoom(updatedRoom);
+    void realtimeService.clearRoomParticipantsInSupabase(updatedRoom.id);
+    realtimeService.sendRoomStatusChanged({
+      roomId: updatedRoom.id,
+      roomCode: updatedRoom.roomCode,
+      previousRoomCode: prevCode,
+      status: updatedRoom.status,
+      reason: 'rotated',
+      teacherId: updatedRoom.teacherId,
+      teacherName: ownerName,
+      openedAt: updatedRoom.openedAt,
+      autoCloseAt: updatedRoom.autoCloseAt,
+    });
+    addToast(`Đã tạo mã phòng mới (${newCode}). Link cũ đã bị vô hiệu hóa!`, 'success');
   };
 
   const handleSaveExercise = async (payload: {
@@ -872,18 +1531,23 @@ export default function App() {
   const handleStudentJoinRoom = useCallback(
     (room: PracticeRoom, studentName: string): Participant => {
       const cleanName = studentName.trim();
+      const sessionCode = (room.roomCode || 'session_ok').trim().toUpperCase();
       const existing = appState.participants.find(
         (p) =>
           p.roomId === room.id &&
           p.studentName.toLowerCase() === cleanName.toLowerCase() &&
-          p.status !== 'removed'
+          p.status !== 'removed' &&
+          (p.sessionTokenHash || '').trim().toUpperCase() === sessionCode
       );
       if (existing && room.allowRejoin) {
-        void realtimeService.upsertParticipant(
-          { ...existing, lastSeenAt: new Date().toISOString() },
-          true
-        );
-        return existing;
+        const refreshed: Participant = {
+          ...existing,
+          sessionTokenHash: sessionCode,
+          lastSeenAt: new Date().toISOString(),
+        };
+        realtimeService.sendParticipantJoined(room.id, refreshed, true);
+        void realtimeService.upsertParticipant(refreshed, true);
+        return refreshed;
       }
 
       const studentId = `stu-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
@@ -892,17 +1556,21 @@ export default function App() {
         roomId: room.id,
         studentId,
         studentName: cleanName,
-        sessionTokenHash: 'session_ok',
+        sessionTokenHash: sessionCode,
         status: 'active',
         joinedAt: new Date().toISOString(),
         lastSeenAt: new Date().toISOString(),
         bonusPoints: 0,
       };
 
-      updateAppState((prev) => ({
-        ...prev,
-        participants: [...prev.participants, participant],
-      }));
+      updateAppState(
+        (prev) => ({
+          ...prev,
+          participants: [...prev.participants, participant],
+        }),
+        false
+      );
+      realtimeService.sendParticipantJoined(room.id, participant, true);
       void realtimeService.upsertParticipant(participant, true);
       return participant;
     },
@@ -929,27 +1597,45 @@ export default function App() {
         submittedAt: new Date().toISOString(),
         status: 'submitted',
       };
-      let updatedParticipant: Participant | null = null;
-      updateAppState((prev) => {
-        const nextParts = prev.participants.map((p) => {
-          if (p.roomId === roomId && p.studentId === studentId) {
-            updatedParticipant = {
-              ...p,
-              status: 'submitted',
-              lastSeenAt: new Date().toISOString(),
-              latestCanvasUrl: answerData.canvasDataUrl || p.latestCanvasUrl,
-              latestPhotoUrl: answerData.photoDataUrl || p.latestPhotoUrl,
-            };
-            return updatedParticipant;
+      const currentPart =
+        participantsRef.current.find((p) => p.roomId === roomId && p.studentId === studentId) ||
+        null;
+      const updatedParticipant: Participant | null = currentPart
+        ? {
+            ...currentPart,
+            status: 'submitted',
+            lastSeenAt: new Date().toISOString(),
+            latestIframeUrl: answerData.iframeSnapshotUrl || currentPart.latestIframeUrl,
+            latestCanvasUrl: answerData.canvasDataUrl || currentPart.latestCanvasUrl,
+            latestPhotoUrl: answerData.photoDataUrl || currentPart.latestPhotoUrl,
+            liveFields: answerData.liveFields || currentPart.liveFields,
           }
-          return p;
-        });
-        return {
-          ...prev,
-          submissions: [...prev.submissions, sub],
-          participants: nextParts,
-        };
-      });
+        : null;
+      updateAppState(
+        (prev) => {
+          const nextParts = prev.participants.map((p) => {
+            if (p.roomId === roomId && p.studentId === studentId) {
+              return {
+                ...p,
+                status: 'submitted' as const,
+                lastSeenAt: new Date().toISOString(),
+                latestIframeUrl: answerData.iframeSnapshotUrl || p.latestIframeUrl,
+                latestCanvasUrl: answerData.canvasDataUrl || p.latestCanvasUrl,
+                latestPhotoUrl: answerData.photoDataUrl || p.latestPhotoUrl,
+                liveFields: answerData.liveFields || p.liveFields,
+              };
+            }
+            return p;
+          });
+          return {
+            ...prev,
+            submissions: [...prev.submissions, sub],
+            participants: nextParts,
+          };
+        },
+        false
+      );
+      realtimeService.sendSubmissionAdded(roomId, sub, true);
       void realtimeService.upsertSubmission(sub, true);
       if (updatedParticipant) {
         void realtimeService.upsertParticipant(updatedParticipant, true);
@@ -958,11 +1644,16 @@ export default function App() {
         roomId,
         studentId,
         {
+          roomId,
+          roomCode: updatedParticipant?.sessionTokenHash || undefined,
           studentId,
+          studentName: updatedParticipant?.studentName || undefined,
+          iframeSnapshotUrl: answerData.iframeSnapshotUrl,
           canvasDataUrl: answerData.canvasDataUrl,
           photoDataUrl: answerData.photoDataUrl,
+          liveFields: answerData.liveFields,
           textAnswer: answerData.textAnswer || answerData.text,
-          liveActivity: 'submitted',
+          liveActivity: 'Đã nộp bài',
         },
         true
       );
@@ -972,22 +1663,25 @@ export default function App() {
 
   const handleUpdateCanvasPreview = useCallback(
     (participantId: string, canvasDataUrl: string) => {
-      let target: Participant | undefined;
-      updateAppState((prev) => ({
-        ...prev,
-        participants: prev.participants.map((p) => {
-          if (p.id === participantId) {
-            target = p;
-            return { ...p, latestCanvasUrl: canvasDataUrl, lastSeenAt: new Date().toISOString() };
-          }
-          return p;
+      const target = participantsRef.current.find((p) => p.id === participantId);
+      updateAppState(
+        (prev) => ({
+          ...prev,
+          participants: prev.participants.map((p) =>
+            p.id === participantId
+              ? { ...p, latestCanvasUrl: canvasDataUrl, lastSeenAt: new Date().toISOString() }
+              : p
+          ),
         }),
-      }));
+        false
+      );
       if (target) {
         realtimeService.sendStudentLiveProgress(
           target.roomId,
           target.studentId,
           {
+            roomId: target.roomId,
+            roomCode: target.sessionTokenHash || undefined,
             studentId: target.studentId,
             studentName: target.studentName,
             canvasDataUrl,
@@ -1176,28 +1870,21 @@ export default function App() {
     addToast('Đã tải xuống bản sao lưu JSON!', 'success');
   };
 
-  // Render Student Room if active
+  // Render Student Room if active (keyed by studentRoomCode so new links/rooms mount completely fresh!)
   if (studentRoomCode !== null) {
     return (
       <>
         <StudentRoomPage
+          key={studentRoomCode}
           roomCode={studentRoomCode}
           appState={appState}
+          accounts={accounts}
           onJoinRoom={handleStudentJoinRoom}
           onSubmitAnswer={handleStudentSubmitAnswer}
           onUpdateCanvasPreview={handleUpdateCanvasPreview}
           onSyncRemoteRoom={handleSyncRemoteRoom}
-          onExitStudentMode={() => {
-            setStudentRoomCode(null);
-            try {
-              const url = new URL(window.location.href);
-              url.searchParams.delete('student_room');
-              url.searchParams.delete('code');
-              window.history.replaceState({}, '', url.toString());
-            } catch {
-              // Ignore
-            }
-          }}
+          onSwitchRoomCode={(nextCode) => navigateToStudentRoomCode(nextCode)}
+          onExitStudentMode={() => navigateToStudentRoomCode(null)}
           onToast={addToast}
         />
         <OfflineIndicator />
@@ -1239,15 +1926,18 @@ export default function App() {
           <LessonWorkspace
             lesson={activeLesson}
             initialRoomNumber={initialRoomNumber}
+            initialRoomTeacherId={initialRoomTeacherId}
             appState={appState}
             accounts={accounts}
             currentAccount={currentAccount}
             onBack={() => {
               setActiveLessonId(null);
               setInitialRoomNumber(null);
+              setInitialRoomTeacherId(null);
             }}
             onSelectLesson={(lessonId) => {
               setInitialRoomNumber(null);
+              setInitialRoomTeacherId(null);
               setActiveLessonId(lessonId);
             }}
             onOpenUploadMaterial={(lessonId, sectionKey, materialType) =>
@@ -1271,6 +1961,7 @@ export default function App() {
             onSaveHomeworkMeta={handleSaveHomeworkMeta}
             onEnsureRoomOpen={ensureRoomOpen}
             onToggleRoomStatus={handleToggleRoomStatus}
+            onExtendRoomTimer={handleExtendRoomTimer}
             onToggleAllowRejoin={handleToggleAllowRejoin}
             onRegenerateRoomCode={handleRegenerateRoomCode}
             onAddExercise={(roomId) =>
@@ -1287,29 +1978,33 @@ export default function App() {
             onUpdateSubmissionGrade={handleUpdateSubmissionGrade}
             onAwardBonusPoints={handleAwardBonusPoints}
             onRemoveParticipant={handleRemoveParticipant}
-            onOpenStudentRoomPreview={(code) => setStudentRoomCode(code)}
+            onOpenStudentRoomPreview={(code) => navigateToStudentRoomCode(code)}
             onAttachRoomRealtime={handleAttachRoomRealtime}
             onDetachRoomRealtime={handleDetachRoomRealtime}
+            onRequestSyncStudents={handleRequestSyncStudents}
             onToast={addToast}
           />
         ) : activeTab === 'overview' ? (
           <OverviewPage
             currentAccount={currentAccount}
+            accounts={accounts}
             weeklyLessons={weeklyLessons}
             schedules={schedules}
             appState={appState}
-            onOpenLesson={(lessonId, roomNum) => {
+            onOpenLesson={(lessonId, roomNum, roomTeacherId) => {
               setInitialRoomNumber(roomNum ?? null);
+              setInitialRoomTeacherId(roomTeacherId ?? null);
               setActiveLessonId(lessonId);
             }}
             onSelectTab={(tab) => {
               setActiveLessonId(null);
               setInitialRoomNumber(null);
+              setInitialRoomTeacherId(null);
               setActiveTab(tab);
             }}
             onEditWeeklyLessons={() => setWeeklyLessonsModalOpen(true)}
             onEditSchedule={() => setWeeklyScheduleModalOpen(true)}
-            onJoinStudentRoomCode={(code) => setStudentRoomCode(code)}
+            onJoinStudentRoomCode={(code) => navigateToStudentRoomCode(code)}
             onRefreshRooms={() => {
               setAppState(loadAppState());
               void realtimeService.syncFromSupabase(true, accounts).then((bundle) => {
@@ -1338,6 +2033,7 @@ export default function App() {
             onChangeTopicFilter={setSelectedTopicFilter}
             materials={appState.materials}
             practiceRooms={appState.practiceRooms}
+            currentAccount={currentAccount}
             onOpenLesson={(lessonId) => setActiveLessonId(lessonId)}
           />
         ) : (

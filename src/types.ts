@@ -145,12 +145,14 @@ export interface PracticeRoom {
   lessonId: string;
   roomNumber: number;
   teacherId: string;
+  teacherName?: string;
   roomCode: string;
   status: 'draft' | 'open' | 'closed';
   allowRejoin: boolean;
   createdAt?: string | null;
   openedAt?: string | null;
   closedAt?: string | null;
+  autoCloseAt?: string | null;
 }
 
 export interface BuiltinQuestion {
@@ -188,7 +190,9 @@ export interface Participant {
   lastSeenAt: string;
   removedAt?: string | null;
   latestCanvasUrl?: string;
+  latestIframeUrl?: string;
   latestPhotoUrl?: string;
+  liveExerciseTitle?: string;
   livePhotos?: Record<string, string>;
   liveDrafts?: Record<string, { text: string; updatedAt?: string }>;
   liveFields?: Record<string, string>;
@@ -203,6 +207,8 @@ export interface SubmissionAnswerData {
   textAnswer?: string;
   photoDataUrl?: string | null;
   canvasDataUrl?: string;
+  iframeSnapshotUrl?: string;
+  liveFields?: Record<string, string>;
   quizAnswers?: Record<string, string>;
   source?: string;
   note?: string;

@@ -344,16 +344,54 @@ export function normalizeMaterialInputUrl(input = ''): string {
   return '/' + s.replace(/^\/+/, '');
 }
 
-export function resolveMaterialUrl(input = ''): string {
+const LOCAL_APP_ASSET_RE =
+  /^\/(assets|pwa-|icon\.svg|apple-touch-icon|favicon|manifest|sw\.js|registerSW\.js)/i;
+
+const LEGACY_SPA_HOST_RE = /^(myproject-e2\.vercel\.app|localhost|127\.0\.0\.1)$/i;
+
+export function resolveRuntimeUrl(input = ''): string {
   const s = sanitizeMaterialUrl(input);
   if (!s) return '';
-  if (/^(https?:|blob:|data:|\/\/)/i.test(s)) return s;
-  const clean = s.startsWith('./') ? '/' + s.slice(2) : s.startsWith('/') ? s : '/' + s;
-  // Local PWA/app assets stay root-relative; Sparkle lesson HTML files live on math-e2.github.io/home
-  if (/^\/(assets|pwa-|icon\.svg|apple-touch-icon|favicon|manifest)/i.test(clean)) {
+  if (/^(blob:|data:)/i.test(s)) return s;
+
+  // Handle absolute URLs that accidentally point to the current SPA origin or legacy Vercel SPA host
+  if (/^(https?:|\/\/)/i.test(s)) {
+    try {
+      const parsed = new URL(s.startsWith('//') ? `https:${s}` : s);
+      const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+      const isCurrentAppHost = Boolean(currentOrigin) && parsed.origin === currentOrigin;
+      const isLegacySpaHost = LEGACY_SPA_HOST_RE.test(parsed.hostname);
+
+      if ((isCurrentAppHost || isLegacySpaHost) && parsed.pathname && parsed.pathname !== '/') {
+        if (LOCAL_APP_ASSET_RE.test(parsed.pathname)) {
+          return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+        }
+        const strippedPath = parsed.pathname.replace(/^\/home(?=\/)/i, '');
+        return `${MATH_E2_HOME_ROOT}${strippedPath}${parsed.search}${parsed.hash}`;
+      }
+      return parsed.href;
+    } catch {
+      return s;
+    }
+  }
+
+  const clean = s.startsWith('./')
+    ? '/' + s.slice(2).replace(/^\/+/, '')
+    : s.startsWith('/')
+    ? s
+    : '/' + s.replace(/^\/+/, '');
+
+  // Local PWA/app assets stay root-relative; legacy Sparkle lesson/exercise HTML files live on math-e2.github.io/home
+  if (LOCAL_APP_ASSET_RE.test(clean)) {
     return clean;
   }
-  return `${MATH_E2_HOME_ROOT}${clean}`;
+
+  const stripped = clean.replace(/^\/home(?=\/)/i, '');
+  return `${MATH_E2_HOME_ROOT}${stripped}`;
+}
+
+export function resolveMaterialUrl(input = ''): string {
+  return resolveRuntimeUrl(input);
 }
 
 export function generateRoomCode(lessonNum: number, roomNumber: number): string {

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { ActiveTab, UserAccount } from '../types';
+import { BandwidthMonitorButton } from './BandwidthMonitor';
 import { PWAInstallButton } from './PWAControls';
 
 interface TopBarProps {
@@ -157,6 +158,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
             {/* Right Controls */}
             <div className="flex items-center gap-2 shrink-0">
+              <BandwidthMonitorButton variant="header" />
               <PWAInstallButton variant="header" />
 
               {isAuthenticated ? (

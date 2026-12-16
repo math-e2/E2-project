@@ -15,15 +15,22 @@ import {
   buildStudentRoomUrl,
   getLessonById,
 } from '../data/sparkleCurriculum';
+import {
+  formatCountdownMmSs,
+  getRoomRemainingMs,
+  isParticipantInActiveSession,
+  isRoomAutoExpired,
+} from '../utils/roomSession';
 import { ActiveTab, AppState, UserAccount, WeeklyScheduleMap } from '../types';
 import { WeeklyCalendar } from './WeeklyCalendar';
 
 interface OverviewPageProps {
   currentAccount: UserAccount;
+  accounts: UserAccount[];
   weeklyLessons: number[];
   schedules: WeeklyScheduleMap;
   appState: AppState;
-  onOpenLesson: (lessonId: string, initialRoomNumber?: number) => void;
+  onOpenLesson: (lessonId: string, initialRoomNumber?: number, roomTeacherId?: string) => void;
   onSelectTab: (tab: ActiveTab) => void;
   onEditWeeklyLessons: () => void;
   onEditSchedule: () => void;
@@ -34,6 +41,7 @@ interface OverviewPageProps {
 
 export const OverviewPage: React.FC<OverviewPageProps> = ({
   currentAccount,
+  accounts,
   weeklyLessons,
   schedules,
   appState,
@@ -64,8 +72,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   }, [query]);
 
   const openRoomsList = useMemo(
-    () => Object.values(appState.practiceRooms).filter((r) => r.status === 'open'),
-    [appState.practiceRooms]
+    () =>
+      Object.values(appState.practiceRooms).filter((r) => {
+        if (r.status !== 'open' || isRoomAutoExpired(r)) return false;
+        if (!isAdmin && r.teacherId !== currentAccount.id) return false;
+        return true;
+      }),
+    [appState.practiceRooms, currentAccount.id, isAdmin]
   );
 
   const handleJoinRoomSubmit = (e: React.FormEvent) => {
@@ -266,8 +279,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {openRoomsList.map((room) => {
               const lesson = getLessonById(room.lessonId);
+              const ownerName =
+                room.teacherName ||
+                accounts.find((a) => a.id === room.teacherId)?.name ||
+                'Giáo viên';
+              const remainingMs = getRoomRemainingMs(room);
               const count = appState.participants.filter(
-                (p) => p.roomId === room.id && p.status !== 'removed'
+                (p) => p.roomId === room.id && isParticipantInActiveSession(p, room)
               ).length;
               return (
                 <div
@@ -286,15 +304,23 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                     <div className="text-sm font-extrabold text-[#0F2942] truncate">
                       {lesson?.fullTitle || room.lessonId}
                     </div>
-                    <div className="text-xs font-semibold text-[#3E4C59]">
-                      {room.roomNumber === 5 ? 'Bonus Game Room' : `Practice Room ${room.roomNumber}`}
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-semibold text-[#3E4C59]">
+                      <span>
+                        {room.roomNumber === 5 ? 'Bonus Game Room' : `Practice Room ${room.roomNumber}`}
+                      </span>
+                      <span className="font-mono text-[11px] font-extrabold text-[#D9480F]">
+                        Tự đóng {formatCountdownMmSs(remainingMs)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-extrabold text-[#0F2942] bg-[#E6F2FA] border border-[#071E12]/20 rounded-lg px-2 py-0.5 inline-block">
+                      GV: {ownerName}
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
                     <button
                       type="button"
-                      onClick={() => onOpenLesson(room.lessonId, room.roomNumber)}
+                      onClick={() => onOpenLesson(room.lessonId, room.roomNumber, room.teacherId)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0F2942] text-white text-xs font-extrabold cursor-pointer"
                     >
                       <Sliders className="w-3.5 h-3.5 text-[#FFD233]" />

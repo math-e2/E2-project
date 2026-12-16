@@ -29,9 +29,10 @@ import {
   getFormatBadgeMeta,
   getMaterialSectionKey,
   getSectionItem,
-  resolveMaterialUrl,
+  resolveRuntimeUrl,
 } from '../data/sparkleCurriculum';
 import { getFileBlob } from '../services/storageService';
+import { isParticipantInActiveSession } from '../utils/roomSession';
 import {
   AppState,
   ExerciseItem,
@@ -47,6 +48,7 @@ import { PracticeRoomConsole } from './PracticeRoomConsole';
 interface LessonWorkspaceProps {
   lesson: Lesson;
   initialRoomNumber?: number | null;
+  initialRoomTeacherId?: string | null;
   appState: AppState;
   accounts: UserAccount[];
   currentAccount: UserAccount;
@@ -84,6 +86,7 @@ interface LessonWorkspaceProps {
     teacherIdOverride?: string
   ) => PracticeRoom;
   onToggleRoomStatus: (roomId: string) => void;
+  onExtendRoomTimer: (roomId: string) => void;
   onToggleAllowRejoin: (roomId: string) => void;
   onRegenerateRoomCode: (roomId: string) => void;
   onAddExercise: (roomId: string) => void;
@@ -94,6 +97,7 @@ interface LessonWorkspaceProps {
   onOpenStudentRoomPreview: (code: string) => void;
   onAttachRoomRealtime?: (roomId: string) => void;
   onDetachRoomRealtime?: () => void;
+  onRequestSyncStudents?: (roomId: string) => void;
   onToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -104,6 +108,7 @@ type StageLinkItem =
 export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   lesson,
   initialRoomNumber = null,
+  initialRoomTeacherId = null,
   appState,
   accounts,
   currentAccount,
@@ -122,6 +127,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   onSaveHomeworkMeta,
   onEnsureRoomOpen,
   onToggleRoomStatus,
+  onExtendRoomTimer,
   onToggleAllowRejoin,
   onRegenerateRoomCode,
   onAddExercise,
@@ -132,6 +138,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   onOpenStudentRoomPreview,
   onAttachRoomRealtime,
   onDetachRoomRealtime,
+  onRequestSyncStudents,
   onToast,
 }) => {
   const [activeSectionKey, setActiveSectionKey] = useState<string>('lesson_title_stage');
@@ -144,7 +151,11 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   const [stageFullscreen, setStageFullscreen] = useState(false);
   const [fullscreenBarHovered, setFullscreenBarHovered] = useState(false);
   const [managingRoomNum, setManagingRoomNum] = useState<number | null>(initialRoomNumber);
-  const [selectedRoomTeacherId, setSelectedRoomTeacherId] = useState<string>(currentAccount.id);
+  const [selectedRoomTeacherId, setSelectedRoomTeacherId] = useState<string>(
+    currentAccount.role === 'admin' && initialRoomTeacherId
+      ? initialRoomTeacherId
+      : currentAccount.id
+  );
 
   // Single Admin Edit/Add/Delete Modal state
   const [adminModalOpen, setAdminModalOpen] = useState(false);
@@ -178,12 +189,16 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   }, [lesson.id, initialRoomNumber]);
 
   useEffect(() => {
-    setSelectedRoomTeacherId(currentAccount.id);
+    if (currentAccount.role === 'admin' && initialRoomTeacherId) {
+      setSelectedRoomTeacherId(initialRoomTeacherId);
+    } else {
+      setSelectedRoomTeacherId(currentAccount.id);
+    }
     if (currentAccount.role !== 'admin') {
       setShowEmptySections(false);
       setAdminModalOpen(false);
     }
-  }, [currentAccount.id, currentAccount.role]);
+  }, [currentAccount.id, currentAccount.role, initialRoomTeacherId]);
 
   useEffect(() => {
     setSelectedItemIndex(0);
@@ -218,14 +233,13 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   const sidebarVisible = sidebarPinned || sidebarHovered;
 
   const getRoomForNumber = (roomNumber: number, teacherIdOverride?: string): PracticeRoom | null => {
-    const tid = teacherIdOverride || selectedRoomTeacherId || currentAccount.id;
+    // Strictly isolate each room by teacherId to prevent cross-teacher mix-ups
+    const tid =
+      currentAccount.role === 'admin'
+        ? teacherIdOverride || selectedRoomTeacherId || currentAccount.id
+        : currentAccount.id;
     const id = `${lesson.id}__r${roomNumber}__${tid}`;
-    const exact = appState.practiceRooms[id];
-    if (exact) return exact;
-    const anyTeacher = Object.values(appState.practiceRooms).find(
-      (r) => r.lessonId === lesson.id && r.roomNumber === roomNumber
-    );
-    return anyTeacher || null;
+    return appState.practiceRooms[id] || null;
   };
 
   const getExercisesForRoom = (roomNumber: number, rm: PracticeRoom | null) => {
@@ -245,14 +259,21 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   }, [managingRoomNum, managedRoom, lesson.id, selectedRoomTeacherId, onEnsureRoomOpen]);
 
   useEffect(() => {
-    if (managingRoomNum !== null && managedRoom?.id) {
+    if (managingRoomNum !== null && managedRoom?.id && managedRoom.status === 'open') {
       onAttachRoomRealtime?.(managedRoom.id);
       return () => {
         onDetachRoomRealtime?.();
       };
     }
     return undefined;
-  }, [managingRoomNum, managedRoom?.id, onAttachRoomRealtime, onDetachRoomRealtime]);
+  }, [
+    managingRoomNum,
+    managedRoom?.id,
+    managedRoom?.roomCode,
+    managedRoom?.status,
+    onAttachRoomRealtime,
+    onDetachRoomRealtime,
+  ]);
 
   const countMaterialsForItem = (item: UDSCItem): number => {
     if (item.kind === 'title_stage') return 0;
@@ -381,7 +402,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
         }
         if (!cancelled) {
           setResolvedHtmlContent(null);
-          setResolvedStageUrl(resolveMaterialUrl(mat.url || ''));
+          setResolvedStageUrl(resolveRuntimeUrl(mat.url || ''));
         }
       } else {
         const ex = activeStageItem.data;
@@ -402,7 +423,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
         }
         if (!cancelled) {
           setResolvedHtmlContent(null);
-          setResolvedStageUrl(resolveMaterialUrl(ex.url || ''));
+          setResolvedStageUrl(resolveRuntimeUrl(ex.url || ''));
         }
       }
     }
@@ -530,16 +551,18 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             onMouseEnter={() => setSidebarHovered(true)}
             className="fixed left-0 top-12 bottom-16 w-2 z-40 no-print"
           />
-          <button
-            type="button"
-            onMouseEnter={() => setSidebarHovered(true)}
-            onClick={() => setSidebarPinned(true)}
-            title="Mở mục lục bài học"
-            className="fixed bottom-4 left-4 z-[95] inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#FFF8EB] hover:bg-[#FFD233] text-[#0F2942] border-2 border-[#071E12] shadow-[4px_4px_0px_#071E12] text-xs font-extrabold cursor-pointer no-print"
-          >
-            <ChevronRight className="w-4 h-4 text-[#D9480F]" />
-            <span>Mục lục · Bài {lesson.num}</span>
-          </button>
+          {managingRoomNum === null && (
+            <button
+              type="button"
+              onMouseEnter={() => setSidebarHovered(true)}
+              onClick={() => setSidebarPinned(true)}
+              title="Mở mục lục bài học"
+              className="fixed bottom-4 left-4 z-[95] inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#FFF8EB] hover:bg-[#FFD233] text-[#0F2942] border-2 border-[#071E12] shadow-[4px_4px_0px_#071E12] text-xs font-extrabold cursor-pointer no-print"
+            >
+              <ChevronRight className="w-4 h-4 text-[#D9480F]" />
+              <span>Mục lục · Bài {lesson.num}</span>
+            </button>
+          )}
         </>
       )}
 
@@ -685,7 +708,15 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
       <main className="w-full min-w-0">
         {managingRoomNum !== null && managedRoom ? (
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSidebarPinned(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFF8EB] hover:bg-[#FFD233] text-[#0F2942] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-[#D9480F]" />
+                <span>Mục lục · Bài {lesson.num}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setManagingRoomNum(null)}
@@ -701,9 +732,20 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               room={managedRoom}
               exercises={getExercisesForRoom(managingRoomNum, managedRoom)}
               participants={appState.participants.filter(
-                (p) => p.roomId === managedRoom.id && p.status !== 'removed'
+                (p) => p.roomId === managedRoom.id && isParticipantInActiveSession(p, managedRoom)
               )}
-              submissions={appState.submissions.filter((s) => s.roomId === managedRoom.id)}
+              submissions={appState.submissions.filter((s) => {
+                if (s.roomId !== managedRoom.id) return false;
+                if (managedRoom.status === 'closed') return false;
+                if (managedRoom.openedAt) {
+                  const openedMs = Date.parse(managedRoom.openedAt);
+                  const subMs = Date.parse(s.submittedAt || '');
+                  if (Number.isFinite(openedMs) && Number.isFinite(subMs)) {
+                    return subMs >= openedMs - 5000;
+                  }
+                }
+                return true;
+              })}
               accounts={accounts}
               currentAccount={currentAccount}
               onChangeRoomTeacher={(tid) => {
@@ -711,6 +753,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 onEnsureRoomOpen(lesson.id, managingRoomNum, tid);
               }}
               onToggleStatus={onToggleRoomStatus}
+              onExtendTimer={onExtendRoomTimer}
               onToggleAllowRejoin={onToggleAllowRejoin}
               onRegenerateCode={onRegenerateRoomCode}
               onAddExercise={onAddExercise}
@@ -722,6 +765,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               onAwardBonus={onAwardBonusPoints}
               onRemoveParticipant={onRemoveParticipant}
               onOpenStudentPreview={onOpenStudentRoomPreview}
+              onRequestSyncStudents={onRequestSyncStudents}
               onToast={onToast}
             />
           </div>
