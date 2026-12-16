@@ -4,13 +4,22 @@
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-amber-brand: #c24e0e;
+  --color-amber-hover: #a6410b;
+  --color-apricot: #f3a85b;
+  --color-apricot-soft: #fce9d6;
+  --color-ivory-canvas: #f4efea;
+  --color-ivory-card: #faf7f3;
+  --color-ivory-border: #e6ddd3;
+  --color-ink: #222220;
+  --color-ink-muted: #6e665e;
 }
 
 @layer base {
   html,
   body {
-    background-color: #0b2b1e;
-    color: #fff8eb;
+    background-color: #f4efea;
+    color: #222220;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
@@ -21,6 +30,7 @@
   h4,
   .font-display {
     font-family: var(--font-display);
+    text-wrap: balance;
   }
 
   code,

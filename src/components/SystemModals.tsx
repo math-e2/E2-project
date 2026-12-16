@@ -46,23 +46,30 @@ export const ToastContainer: React.FC<{
 }> = ({ toasts, onDismiss }) => {
   if (toasts.length === 0) return null;
   return (
-    <div className="fixed bottom-20 md:bottom-5 right-4 z-[130] space-y-2 max-w-sm">
+    <div className="fixed bottom-20 md:bottom-5 right-4 z-[130] space-y-2.5 max-w-sm">
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-[#071E12] shadow-[4px_4px_0px_#071E12] text-xs font-extrabold animate-fade-slide-up ${
-            t.type === 'error'
-              ? 'bg-rose-100 text-rose-900'
-              : t.type === 'info'
-              ? 'bg-[#E6F2FA] text-[#0C2332]'
-              : 'bg-[#FFD233] text-[#0C2332]'
-          }`}
+          className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#FAF7F3] border border-[#E6DDD3] shadow-[0_12px_32px_rgba(38,32,26,0.12)] text-xs font-semibold text-[#222220] animate-fade-slide-up"
         >
-          <span>{t.message}</span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                t.type === 'error'
+                  ? 'bg-rose-100 text-rose-700'
+                  : t.type === 'info'
+                  ? 'bg-[#FCE9D6] text-[#C24E0E]'
+                  : 'bg-[#DFE7DB] text-[#355A34]'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+            </span>
+            <span className="leading-snug">{t.message}</span>
+          </div>
           <button
             type="button"
             onClick={() => onDismiss(t.id)}
-            className="p-0.5 rounded hover:bg-black/10 cursor-pointer"
+            className="p-1 rounded-lg text-[#9A9086] hover:text-[#222220] hover:bg-[#F4EEE7] cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -156,11 +163,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 shadow-[6px_6px_0px_#071E12] space-y-4">
+    <div className="fixed inset-0 z-[110] bg-[#222220]/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-lg bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] p-6 shadow-[0_18px_48px_rgba(38,32,26,0.16)] space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-extrabold text-[#0F2942] flex items-center gap-2">
-            <Upload className="w-5 h-5 text-[#FF6B00]" />
+          <h3 className="text-lg font-bold text-[#222220] flex items-center gap-2">
+            <Upload className="w-5 h-5 text-[#C24E0E]" />
             <span>
               {mode === 'material' ? 'Thêm học liệu mới' : 'Thêm bài tập vào Practice Room'}
             </span>
@@ -168,7 +175,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white border-2 border-[#071E12] cursor-pointer"
+            className="p-2 rounded-xl bg-white border border-[#E6DDD3] text-[#6E665E] hover:text-[#222220] hover:bg-[#F4EEE7] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -178,11 +185,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           {mode === 'material' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-extrabold mb-1">Bài học</label>
+                <label className="block text-xs font-semibold text-[#222220] mb-1">Bài học</label>
                 <select
                   value={lessonId}
                   onChange={(e) => setLessonId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-semibold outline-none focus:border-[#C24E0E]"
                 >
                   {ALL_LESSONS.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -192,11 +199,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-extrabold mb-1">Loại học liệu</label>
+                <label className="block text-xs font-semibold text-[#222220] mb-1">Loại học liệu</label>
                 <select
                   value={materialType}
                   onChange={(e) => setMaterialType(e.target.value as MaterialType)}
-                  className="w-full px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-bold"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-semibold outline-none focus:border-[#C24E0E]"
                 >
                   <option value="lecture">Bài giảng / UDSC</option>
                   <option value="homework">Bài tập về nhà</option>
@@ -207,29 +214,29 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           )}
 
           <div>
-            <label className="block text-xs font-extrabold mb-1">Tiêu đề</label>
+            <label className="block text-xs font-semibold text-[#222220] mb-1">Tiêu đề</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ví dụ: Slide UDSC 1 - Tìm x có dấu ngoặc"
-              className="w-full px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-sm outline-none focus:border-[#C24E0E]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold mb-1">
+            <label className="block text-xs font-semibold text-[#222220] mb-1">
               Tải tệp từ máy (HTML, PDF, Ảnh, PPTX, Word — lưu offline IndexedDB)
             </label>
             <input
               type="file"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="w-full px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs"
+              className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold mb-1">
+            <label className="block text-xs font-semibold text-[#222220] mb-1">
               Hoặc dán đường dẫn URL (Google Slides, Wordwall, HTML...)
             </label>
             <input
@@ -237,14 +244,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://..."
-              className="w-full px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-mono outline-none focus:border-[#C24E0E]"
             />
           </div>
 
           {mode === 'exercise' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-extrabold mb-1">
+                <label className="block text-xs font-semibold text-[#222220] mb-1">
                   Đáp án tự chấm (tùy chọn)
                 </label>
                 <input
@@ -252,16 +259,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   value={answerKey}
                   onChange={(e) => setAnswerKey(e.target.value)}
                   placeholder="vd: 12"
-                  className="w-full px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-mono outline-none focus:border-[#C24E0E]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-extrabold mb-1">Thang điểm</label>
+                <label className="block text-xs font-semibold text-[#222220] mb-1">Thang điểm</label>
                 <input
                   type="number"
                   value={maxScore}
                   onChange={(e) => setMaxScore(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-mono outline-none focus:border-[#C24E0E]"
                 />
               </div>
             </div>
@@ -270,7 +277,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3 rounded-xl bg-[#FF6B00] hover:bg-[#E85D00] text-white border-2 border-[#071E12] shadow-[3px_3px_0px_#071E12] text-sm font-extrabold cursor-pointer disabled:opacity-60"
+            className="w-full py-3 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white shadow-[0_6px_18px_rgba(194,78,14,0.22)] text-sm font-semibold cursor-pointer disabled:opacity-60 transition-colors"
           >
             {submitting ? 'Đang lưu...' : 'Lưu học liệu'}
           </button>
@@ -323,21 +330,21 @@ export const PreviewModal: React.FC<{
   if (!material) return null;
 
   return (
-    <div className="fixed inset-0 z-[115] bg-slate-950/80 flex items-center justify-center p-2 sm:p-5">
+    <div className="fixed inset-0 z-[115] bg-[#222220]/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5">
       <div
-        className={`bg-white rounded-3xl border-2 border-[#071E12] shadow-2xl flex flex-col overflow-hidden ${
+        className={`bg-white rounded-3xl border border-[#E6DDD3] shadow-2xl flex flex-col overflow-hidden ${
           fullscreen ? 'w-full h-full' : 'w-full max-w-6xl h-[88vh]'
         }`}
       >
-        <div className="bg-[#0F2942] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
-          <div className="font-extrabold text-sm truncate">{material.title}</div>
+        <div className="bg-[#FAF7F3] text-[#222220] border-b border-[#E6DDD3] px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+          <div className="font-bold text-sm truncate">{material.title}</div>
           <div className="flex items-center gap-2 shrink-0">
             {resolvedUrl && (
               <a
                 href={resolvedUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-[#FF6B00] text-xs font-bold"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-[#FCE9D6] border border-[#E6DDD3] text-xs font-semibold text-[#222220] hover:text-[#C24E0E] transition-colors"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Mở tab mới</span>
@@ -346,14 +353,14 @@ export const PreviewModal: React.FC<{
             <button
               type="button"
               onClick={() => setFullscreen((v) => !v)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#E6DDD3] text-xs font-semibold text-[#222220] cursor-pointer"
             >
               {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-extrabold cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
             >
               Đóng
             </button>
@@ -542,78 +549,87 @@ export const SettingsModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 shadow-[6px_6px_0px_#071E12] space-y-5">
+    <div className="fixed inset-0 z-[110] bg-[#222220]/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] p-6 shadow-[0_18px_48px_rgba(38,32,26,0.16)] space-y-5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-extrabold text-[#0F2942]">Tài khoản & Cài đặt hệ thống</h3>
+          <h3 className="text-lg font-bold text-[#222220]">Tài khoản &amp; Cài đặt hệ thống</h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white border-2 border-[#071E12] cursor-pointer"
+            className="p-2 rounded-xl bg-white border border-[#E6DDD3] text-[#6E665E] hover:text-[#222220] hover:bg-[#F4EEE7] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Admin Subtabs */}
+        {/* Admin Subtabs — Amber underline style */}
         {currentAccount.role === 'admin' && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-5 border-b border-[#E6DDD3]">
             <button
               type="button"
               onClick={() => setAdminSection('general')}
-              className={`px-3 py-1.5 rounded-xl border-2 border-[#071E12] text-xs font-extrabold cursor-pointer ${
-                adminSection === 'general' ? 'bg-[#0F2942] text-white' : 'bg-white text-[#0C2332]'
+              className={`relative pb-2.5 text-xs font-semibold cursor-pointer transition-colors ${
+                adminSection === 'general' ? 'text-[#C24E0E]' : 'text-[#6E665E] hover:text-[#222220]'
               }`}
             >
-              Tài khoản & Kết nối
+              Tài khoản &amp; Kết nối
+              {adminSection === 'general' && (
+                <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#C24E0E]" />
+              )}
             </button>
             <button
               type="button"
               onClick={() => setAdminSection('teachers')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-[#071E12] text-xs font-extrabold cursor-pointer ${
-                adminSection === 'teachers' ? 'bg-[#0F2942] text-white' : 'bg-white text-[#0C2332]'
+              className={`relative pb-2.5 inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                adminSection === 'teachers' ? 'text-[#C24E0E]' : 'text-[#6E665E] hover:text-[#222220]'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Quản lý Giáo viên</span>
+              {adminSection === 'teachers' && (
+                <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#C24E0E]" />
+              )}
             </button>
             <button
               type="button"
               onClick={() => setAdminSection('logs')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-[#071E12] text-xs font-extrabold cursor-pointer ${
-                adminSection === 'logs' ? 'bg-[#0F2942] text-white' : 'bg-white text-[#0C2332]'
+              className={`relative pb-2.5 inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                adminSection === 'logs' ? 'text-[#C24E0E]' : 'text-[#6E665E] hover:text-[#222220]'
               }`}
             >
               <History className="w-3.5 h-3.5" />
               <span>Nhật ký hệ thống</span>
+              {adminSection === 'logs' && (
+                <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#C24E0E]" />
+              )}
             </button>
           </div>
         )}
 
         {adminSection === 'general' ? (
           <>
-            {/* Authenticated Account Info (No passwordless account switching) */}
-            <div className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-3">
+            {/* Authenticated Account Info */}
+            <div className="rounded-2xl bg-white border border-[#E6DDD3] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-[#0F2942] flex items-center gap-1.5">
-                  <UserCheck className="w-4 h-4 text-[#FF6B00]" />
+                <div className="text-xs font-semibold text-[#222220] flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4 text-[#C24E0E]" />
                   <span>Tài khoản đang đăng nhập</span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-800">
+                <span className="text-[11px] font-semibold text-[#355A34]">
                   {currentAccount.role === 'admin' ? 'Quản trị viên' : 'Giáo viên'}
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-10 h-10 rounded-xl bg-[#FF6B00] text-white border-2 border-[#071E12] font-extrabold text-sm flex items-center justify-center shrink-0">
+                  <span className="w-10 h-10 rounded-xl bg-[#C24E0E] text-white font-bold text-sm flex items-center justify-center shrink-0">
                     {currentAccount.initials}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-[#0F2942] truncate">
+                    <div className="text-sm font-bold text-[#222220] truncate">
                       {currentAccount.name}
                     </div>
-                    <div className="text-xs text-[#3E4C59] truncate">
+                    <div className="text-xs text-[#6E665E] truncate">
                       {supabaseSessionEmail || currentAccount.email || 'Đã xác thực'}
                     </div>
                   </div>
@@ -621,14 +637,14 @@ export const SettingsModal: React.FC<{
                 <button
                   type="button"
                   onClick={() => void onSupabaseLogout?.()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 border-2 border-[#071E12] text-rose-800 text-xs font-extrabold cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold cursor-pointer shrink-0 transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Đăng xuất</span>
                 </button>
               </div>
 
-              <p className="text-[11px] text-[#3E4C59] bg-[#FFF8EB] border border-[#071E12]/15 rounded-xl px-3 py-2">
+              <p className="text-[11px] text-[#6E665E] bg-[#FAF7F3] border border-[#E6DDD3] rounded-xl px-3 py-2">
                 Để chuyển sang tài khoản khác, vui lòng bấm <strong>Đăng xuất</strong> và đăng nhập
                 bằng Email &amp; Mật khẩu của tài khoản đó.
               </p>
@@ -636,37 +652,37 @@ export const SettingsModal: React.FC<{
 
             {/* Supabase Config (Admin Only) */}
             {currentAccount.role === 'admin' && (
-              <div className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-3">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-[#0F2942]">
-                  <Database className="w-4 h-4 text-[#FF6B00]" />
-                  <span>Cấu hình Supabase (Online Sync & Realtime)</span>
+              <div className="rounded-2xl bg-white border border-[#E6DDD3] p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#222220]">
+                  <Database className="w-4 h-4 text-[#C24E0E]" />
+                  <span>Cấu hình Supabase (Online Sync &amp; Realtime)</span>
                 </div>
                 <input
                   type="text"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="Supabase Project URL"
-                  className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs font-mono outline-none focus:border-[#C24E0E]"
                 />
                 <input
                   type="text"
                   value={anonKey}
                   onChange={(e) => setAnonKey(e.target.value)}
                   placeholder="Supabase Anon Key"
-                  className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs font-mono outline-none focus:border-[#C24E0E]"
                 />
                 <input
                   type="text"
                   value={bucket}
                   onChange={(e) => setBucket(e.target.value)}
                   placeholder="Storage Bucket Name"
-                  className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs font-mono outline-none focus:border-[#C24E0E]"
                 />
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => onSaveSupabaseConfig({ url, anonKey, bucket })}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2942] text-white text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Lưu cấu hình</span>
@@ -682,7 +698,7 @@ export const SettingsModal: React.FC<{
                         setTesting(false);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#E6F2FA] border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F3] hover:bg-[#FCE9D6] border border-[#DDD4C9] text-xs font-semibold text-[#222220] cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${testing ? 'animate-spin' : ''}`} />
                     <span>Kiểm tra kết nối</span>
@@ -690,7 +706,7 @@ export const SettingsModal: React.FC<{
                   <button
                     type="button"
                     onClick={() => void handleCopySql(SUPABASE_MIGRATION_SQL, 'SQL Migration RBAC')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#FFD233] border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] cursor-pointer"
                   >
                     <ClipboardCopy className="w-3.5 h-3.5" />
                     <span>Sao chép SQL Migration</span>
@@ -698,7 +714,7 @@ export const SettingsModal: React.FC<{
                   <button
                     type="button"
                     onClick={() => void handleCopySql(GAME_ROOM_SQL_PATCH, 'Game Room SQL Patch')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#FFD233] border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] cursor-pointer"
                   >
                     <ClipboardCopy className="w-3.5 h-3.5" />
                     <span>Sao chép Game Room SQL</span>
@@ -708,12 +724,12 @@ export const SettingsModal: React.FC<{
             )}
 
             {/* Backup (Admin Only) & Local Cache */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#071E12]/15">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E6DDD3]">
               {currentAccount.role === 'admin' ? (
                 <button
                   type="button"
                   onClick={onExportBackup}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] text-[#9A3C09] border border-[#F3A85B]/45 text-xs font-semibold cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Sao lưu JSON</span>
@@ -724,7 +740,7 @@ export const SettingsModal: React.FC<{
               <button
                 type="button"
                 onClick={() => void onClearLocalCache()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-[#DDD4C9] text-xs font-semibold cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Xóa bộ nhớ tệp cục bộ</span>
@@ -735,10 +751,10 @@ export const SettingsModal: React.FC<{
           <div className="space-y-4">
             <form
               onSubmit={(e) => void handleCreateTeacher(e)}
-              className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-2.5"
+              className="rounded-2xl bg-white border border-[#E6DDD3] p-4 space-y-2.5"
             >
-              <div className="text-xs font-extrabold text-[#0F2942] flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4 text-[#FF6B00]" />
+              <div className="text-xs font-semibold text-[#222220] flex items-center gap-1.5">
+                <UserPlus className="w-4 h-4 text-[#C24E0E]" />
                 <span>Tạo tài khoản Giáo viên mới (Supabase Edge Function)</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -748,7 +764,7 @@ export const SettingsModal: React.FC<{
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Họ tên hiển thị (vd: Cô Lan)"
-                  className="px-3 py-2 rounded-xl border border-[#071E12] text-xs"
+                  className="px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
                 />
                 <input
                   type="email"
@@ -756,7 +772,7 @@ export const SettingsModal: React.FC<{
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="Email đăng nhập"
-                  className="px-3 py-2 rounded-xl border border-[#071E12] text-xs"
+                  className="px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
                 />
                 <input
                   type="password"
@@ -764,12 +780,12 @@ export const SettingsModal: React.FC<{
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Mật khẩu ban đầu"
-                  className="px-3 py-2 rounded-xl border border-[#071E12] text-xs"
+                  className="px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
                 />
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as 'teacher' | 'admin')}
-                  className="px-3 py-2 rounded-xl border border-[#071E12] text-xs font-bold"
+                  className="px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs font-semibold outline-none focus:border-[#C24E0E]"
                 >
                   <option value="teacher">Giáo viên</option>
                   <option value="admin">Quản trị viên</option>
@@ -777,7 +793,7 @@ export const SettingsModal: React.FC<{
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#E85D00] text-white border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Tạo tài khoản</span>
@@ -786,13 +802,13 @@ export const SettingsModal: React.FC<{
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-[#0F2942]">
+                <span className="text-xs font-semibold text-[#222220]">
                   Danh sách tài khoản trên máy chủ ({teacherRows.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => void loadAdminLists()}
-                  className="text-xs font-bold text-[#FF6B00] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#C24E0E] hover:underline cursor-pointer"
                 >
                   {loadingAdminData ? 'Đang tải...' : 'Làm mới'}
                 </button>
@@ -801,17 +817,17 @@ export const SettingsModal: React.FC<{
               {teacherRows.map((tr) => (
                 <div
                   key={tr.id}
-                  className="rounded-xl bg-white border border-[#071E12] p-3 space-y-2"
+                  className="rounded-xl bg-white border border-[#E6DDD3] p-3 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="text-xs font-extrabold text-[#0F2942]">
+                      <div className="text-xs font-bold text-[#222220]">
                         {tr.full_name}{' '}
-                        <span className="font-mono text-[10px] text-[#3E4C59]">
+                        <span className="font-mono text-[10px] text-[#6E665E]">
                           ({tr.email || tr.id})
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#3E4C59]">
+                      <div className="text-[11px] text-[#6E665E]">
                         Chức danh: <strong>{tr.display_title || 'Giáo viên'}</strong> · Trạng thái:{' '}
                         <strong>{tr.status === 'locked' ? 'Đã khóa' : 'Hoạt động'}</strong>
                       </div>
@@ -824,7 +840,7 @@ export const SettingsModal: React.FC<{
                           setResetTargetId(resetTargetId === tr.id ? null : tr.id);
                           setResetPasswordVal('');
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E6F2FA] border border-[#071E12] text-[11px] font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF7F3] hover:bg-[#FCE9D6] border border-[#DDD4C9] text-[11px] font-semibold text-[#222220] cursor-pointer"
                       >
                         <KeyRound className="w-3 h-3" />
                         <span>Đổi MK</span>
@@ -832,7 +848,7 @@ export const SettingsModal: React.FC<{
                       <button
                         type="button"
                         onClick={() => void handleToggleLockTeacher(tr.id, tr.status)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FCE9D6] border border-[#F3A85B]/45 text-[#9A3C09] text-[11px] font-semibold cursor-pointer"
                       >
                         {tr.status === 'locked' ? (
                           <LockOpen className="w-3 h-3" />
@@ -845,7 +861,7 @@ export const SettingsModal: React.FC<{
                         <button
                           type="button"
                           onClick={() => void handleDeleteTeacher(tr.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Xác nhận xóa
                         </button>
@@ -868,12 +884,12 @@ export const SettingsModal: React.FC<{
                         value={resetPasswordVal}
                         onChange={(e) => setResetPasswordVal(e.target.value)}
                         placeholder="Nhập mật khẩu mới..."
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#071E12] text-xs"
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
                       />
                       <button
                         type="button"
                         onClick={() => void handleResetTeacherPassword(tr.id)}
-                        className="px-3 py-1.5 rounded-lg bg-[#0F2942] text-white text-xs font-extrabold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
                       >
                         Cập nhật
                       </button>
@@ -886,38 +902,38 @@ export const SettingsModal: React.FC<{
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold text-[#0F2942]">
+              <span className="text-xs font-semibold text-[#222220]">
                 Nhật ký hoạt động gần đây ({activityLogs.length})
               </span>
               <button
                 type="button"
                 onClick={() => void loadAdminLists()}
-                className="text-xs font-bold text-[#FF6B00] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#C24E0E] hover:underline cursor-pointer"
               >
                 {loadingAdminData ? 'Đang tải...' : 'Làm mới'}
               </button>
             </div>
             <div className="space-y-2 max-h-[52vh] overflow-y-auto pr-1">
               {activityLogs.length === 0 ? (
-                <div className="rounded-xl bg-white border border-[#071E12]/30 p-6 text-center text-xs text-[#3E4C59]">
+                <div className="rounded-xl bg-white border border-[#E6DDD3] p-6 text-center text-xs text-[#6E665E]">
                   Chưa có bản ghi nhật ký hoặc tài khoản chưa đăng nhập Admin Supabase.
                 </div>
               ) : (
                 activityLogs.map((log) => (
                   <div
                     key={log.id}
-                    className="rounded-xl bg-white border border-[#071E12]/30 px-3 py-2 text-xs flex items-center justify-between gap-2"
+                    className="rounded-xl bg-white border border-[#E6DDD3] px-3 py-2 text-xs flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="font-extrabold text-[#0F2942]">
+                      <div className="font-bold text-[#222220]">
                         {log.actor_name}{' '}
-                        <span className="font-mono text-[#FF6B00]">[{log.action_type}]</span>
+                        <span className="font-mono text-[#C24E0E]">[{log.action_type}]</span>
                       </div>
-                      <div className="text-[11px] text-[#3E4C59] truncate">
+                      <div className="text-[11px] text-[#6E665E] truncate">
                         {log.target_type || ''} {log.target_id || ''}
                       </div>
                     </div>
-                    <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                    <span className="text-[10px] font-mono text-[#9A9086] shrink-0">
                       {new Date(log.created_at).toLocaleString('vi-VN')}
                     </span>
                   </div>
@@ -952,14 +968,14 @@ export const WeeklyLessonsModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[85vh] flex flex-col bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 shadow-[6px_6px_0px_#071E12] space-y-4">
+    <div className="fixed inset-0 z-[110] bg-[#222220]/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-2xl max-h-[85vh] flex flex-col bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] p-6 shadow-[0_18px_48px_rgba(38,32,26,0.16)] space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-extrabold text-[#0F2942]">Chọn Bài học trong tuần</h3>
+          <h3 className="text-lg font-bold text-[#222220]">Chọn Bài học trong tuần</h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white border-2 border-[#071E12] cursor-pointer"
+            className="p-2 rounded-xl bg-white border border-[#E6DDD3] text-[#6E665E] hover:text-[#222220] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -973,13 +989,13 @@ export const WeeklyLessonsModal: React.FC<{
                 key={l.num}
                 type="button"
                 onClick={() => toggleNum(l.num)}
-                className={`text-left px-3 py-2 rounded-xl border-2 text-xs font-bold cursor-pointer ${
+                className={`text-left px-3 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[#FF6B00] text-white border-[#071E12]'
-                    : 'bg-white hover:bg-[#E6F2FA] text-[#0C2332] border-[#071E12]/30'
+                    ? 'bg-[#C24E0E] text-white border-[#C24E0E]'
+                    : 'bg-white hover:bg-[#FCE9D6]/60 text-[#222220] border-[#E6DDD3]'
                 }`}
               >
-                <div className="font-extrabold">Bài {l.num}</div>
+                <div className="font-bold">Bài {l.num}</div>
                 <div className="truncate opacity-85">{l.title}</div>
               </button>
             );
@@ -990,7 +1006,7 @@ export const WeeklyLessonsModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] cursor-pointer"
           >
             Hủy
           </button>
@@ -1000,7 +1016,7 @@ export const WeeklyLessonsModal: React.FC<{
               onSave(selected.length > 0 ? selected : [50]);
               onClose();
             }}
-            className="px-5 py-2 rounded-xl bg-[#0F2942] text-white border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+            className="px-5 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
           >
             Lưu danh sách ({selected.length})
           </button>
@@ -1059,14 +1075,14 @@ export const WeeklyScheduleModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-xl bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 shadow-[6px_6px_0px_#071E12] space-y-4">
+    <div className="fixed inset-0 z-[110] bg-[#222220]/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-xl bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] p-6 shadow-[0_18px_48px_rgba(38,32,26,0.16)] space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-extrabold text-[#0F2942]">Chỉnh sửa Lịch dạy tuần</h3>
+          <h3 className="text-lg font-bold text-[#222220]">Chỉnh sửa Lịch dạy tuần</h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white border-2 border-[#071E12] cursor-pointer"
+            className="p-2 rounded-xl bg-white border border-[#E6DDD3] text-[#6E665E] hover:text-[#222220] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1078,8 +1094,10 @@ export const WeeklyScheduleModal: React.FC<{
               key={d.idx}
               type="button"
               onClick={() => setDayIdx(d.idx)}
-              className={`px-3 py-1.5 rounded-xl border-2 border-[#071E12] text-xs font-extrabold cursor-pointer ${
-                dayIdx === d.idx ? 'bg-[#0F2942] text-white' : 'bg-white text-[#0C2332]'
+              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                dayIdx === d.idx
+                  ? 'bg-[#C24E0E] text-white border-[#C24E0E]'
+                  : 'bg-white text-[#222220] border-[#E6DDD3] hover:bg-[#F4EEE7]'
               }`}
             >
               {d.label}
@@ -1091,10 +1109,10 @@ export const WeeklyScheduleModal: React.FC<{
           {daySlots.map((slot, i) => (
             <div
               key={i}
-              className="flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-[#071E12]"
+              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-[#E6DDD3]"
             >
-              <div className="text-xs font-bold">
-                <span className="font-mono text-[#0F2942] mr-2">{slot.time}</span>
+              <div className="text-xs font-semibold">
+                <span className="font-mono text-[#C24E0E] mr-2">{slot.time}</span>
                 <span>{slot.classes.join(', ')}</span>
               </div>
               <button
@@ -1108,25 +1126,25 @@ export const WeeklyScheduleModal: React.FC<{
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#071E12]/15">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#E6DDD3]">
           <input
             type="text"
             value={timeInput}
             onChange={(e) => setTimeInput(e.target.value)}
             placeholder="18:00 – 19:30"
-            className="sm:col-span-4 px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-mono"
+            className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-mono outline-none focus:border-[#C24E0E]"
           />
           <input
             type="text"
             value={classesInput}
             onChange={(e) => setClassesInput(e.target.value)}
             placeholder="F6.M1, F6.M2"
-            className="sm:col-span-5 px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs"
+            className="sm:col-span-5 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs outline-none focus:border-[#C24E0E]"
           />
           <button
             type="button"
             onClick={handleAddSlot}
-            className="sm:col-span-3 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+            className="sm:col-span-3 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] text-[#9A3C09] border border-[#F3A85B]/45 text-xs font-semibold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Thêm ca</span>
@@ -1137,7 +1155,7 @@ export const WeeklyScheduleModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] cursor-pointer"
           >
             Hủy
           </button>
@@ -1147,7 +1165,7 @@ export const WeeklyScheduleModal: React.FC<{
               onSave(draft);
               onClose();
             }}
-            className="px-5 py-2 rounded-xl bg-[#FF6B00] text-white border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+            className="px-5 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
           >
             Lưu lịch dạy
           </button>

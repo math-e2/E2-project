@@ -220,6 +220,9 @@ export default function App() {
         (prev) => ({
           ...prev,
           materials: bundle.materials ?? prev.materials,
+          homeworkMeta: bundle.homeworkMeta
+            ? { ...prev.homeworkMeta, ...bundle.homeworkMeta }
+            : prev.homeworkMeta,
           exercises: bundle.exercises ?? prev.exercises,
           practiceRooms: bundle.practiceRooms ?? prev.practiceRooms,
           participants: bundle.participants ?? prev.participants,
@@ -733,6 +736,29 @@ export default function App() {
         }
       }
       applySupabaseBundle(bundle);
+
+      // Auto-backfill Admin's local configuration if Supabase doesn't have it yet
+      // (ensures previously edited weekly lessons/schedules immediately reach all teachers)
+      if (verifiedAccount?.role === 'admin') {
+        if (!bundle.weeklyLessons) {
+          const localWeekly = loadWeeklyLessons();
+          if (localWeekly.length > 0) {
+            void realtimeService.saveWeeklyLessonsToSupabase(localWeekly);
+          }
+        }
+        if (!bundle.schedules) {
+          const localSched = loadWeeklySchedule();
+          if (Object.values(localSched).some((slots) => slots.length > 0)) {
+            void realtimeService.saveWeeklyScheduleToSupabase(localSched, verifiedAccount.id);
+          }
+        }
+        if (!bundle.homeworkMeta) {
+          const localHw = loadAppState().homeworkMeta;
+          if (localHw && Object.keys(localHw).length > 0) {
+            void realtimeService.saveHomeworkMetaToSupabase(localHw);
+          }
+        }
+      }
     }
 
     void syncAuthenticatedWorkspace();
@@ -845,6 +871,15 @@ export default function App() {
           saveWeeklyLessons(nums);
         }
       },
+      onHomeworkMetaChange: (metaMap) => {
+        updateAppState(
+          (prev) => ({
+            ...prev,
+            homeworkMeta: { ...prev.homeworkMeta, ...metaMap },
+          }),
+          false
+        );
+      },
       onScheduleChange: () => {
         void realtimeService.loadWeeklyScheduleFromSupabase().then((remoteSched) => {
           if (remoteSched) {
@@ -862,7 +897,7 @@ export default function App() {
     };
   }, [studentRoomCode, verifiedAccount?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Lightweight curriculum sync (lesson_materials + exercises + weeklyLessons) so teachers always see Admin edits
+  // Lightweight curriculum sync (lesson_materials + exercises + weeklyLessons + schedules) so teachers always see Admin edits
   const syncCurriculumContent = useCallback(
     async (force = false) => {
       if (isStudentModeRef.current || !verifiedAccount) return;
@@ -872,10 +907,17 @@ export default function App() {
         setWeeklyLessons(fresh.weeklyLessons);
         saveWeeklyLessons(fresh.weeklyLessons);
       }
+      if (fresh.schedules) {
+        setSchedules(fresh.schedules);
+        saveWeeklySchedule(fresh.schedules);
+      }
       updateAppState(
         (prev) => ({
           ...prev,
           materials: fresh.materials ?? prev.materials,
+          homeworkMeta: fresh.homeworkMeta
+            ? { ...prev.homeworkMeta, ...fresh.homeworkMeta }
+            : prev.homeworkMeta,
           exercises: fresh.exercises ?? prev.exercises,
         }),
         false
@@ -884,13 +926,11 @@ export default function App() {
     [updateAppState, verifiedAccount]
   );
 
-  // Sync latest Admin materials/exercises when opening a lesson, returning to the tab, or periodically
+  // Sync latest Admin materials/exercises/weeklyLessons when opening a lesson, switching tabs, returning to the tab, or periodically
   useEffect(() => {
     if (studentRoomCode !== null || !verifiedAccount) return;
-    if (activeLessonId) {
-      void syncCurriculumContent(false);
-    }
-  }, [activeLessonId, studentRoomCode, verifiedAccount, syncCurriculumContent]);
+    void syncCurriculumContent(false);
+  }, [activeLessonId, activeTab, studentRoomCode, verifiedAccount, syncCurriculumContent]);
 
   useEffect(() => {
     if (studentRoomCode !== null || !verifiedAccount) return;
@@ -908,7 +948,7 @@ export default function App() {
       if (document.visibilityState === 'visible') {
         void syncCurriculumContent(false);
       }
-    }, 35_000);
+    }, 20_000);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
@@ -1326,6 +1366,10 @@ export default function App() {
   };
 
   const handleSaveHomeworkMeta = (lessonId: string, meta: HomeworkMeta) => {
+    const nextMetaMap: Record<string, HomeworkMeta> = {
+      ...appState.homeworkMeta,
+      [lessonId]: meta,
+    };
     updateAppState((prev) => ({
       ...prev,
       homeworkMeta: {
@@ -1340,7 +1384,13 @@ export default function App() {
       meta,
       ts: Date.now(),
     });
-    addToast('Đã lưu dặn dò Bài tập về nhà!', 'success');
+    void realtimeService.saveHomeworkMetaToSupabase(nextMetaMap).then((res) => {
+      if (res.error) {
+        addToast(`Đã lưu trên máy nhưng lỗi đồng bộ máy chủ: ${res.error}`, 'error');
+      } else {
+        addToast('Đã lưu & đồng bộ dặn dò Bài tập về nhà!', 'success');
+      }
+    });
   };
 
   const resolveTeacherName = useCallback(

@@ -241,43 +241,43 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
   const assignableTeachers = accounts.filter((a) => a.status !== 'locked');
 
   return (
-    <div className="space-y-5 pb-16 text-[#0C2332]">
+    <div className="space-y-5 pb-16 text-[#222220]">
       {/* Top Room Control Banner */}
-      <section className="bg-[#FFF8EB] rounded-3xl border-2 border-[#071E12] p-5 sm:p-6 shadow-[5px_5px_0px_#071E12] space-y-4">
+      <section className="bg-[#FAF7F3] rounded-3xl border border-[#E6DDD3] p-5 sm:p-6 shadow-[0_6px_24px_rgba(38,32,26,0.05)] space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFD233] border border-[#071E12] text-xs font-extrabold">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FCE9D6] border border-[#F3A85B]/45 text-xs font-bold text-[#9A3C09]">
                 {isGameRoom ? (
-                  <Gamepad2 className="w-3.5 h-3.5 text-[#D9480F]" />
+                  <Gamepad2 className="w-3.5 h-3.5 text-[#C24E0E]" />
                 ) : (
-                  <Users className="w-3.5 h-3.5 text-[#0F2942]" />
+                  <Users className="w-3.5 h-3.5 text-[#C24E0E]" />
                 )}
                 <span>{isGameRoom ? 'Bonus Game Room' : `Practice Room ${roomNumber}`}</span>
               </span>
               <span
-                className={`px-2.5 py-0.5 rounded-full border text-xs font-extrabold ${
+                className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${
                   room.status === 'open'
-                    ? 'bg-emerald-100 text-emerald-800 border-emerald-400'
-                    : 'bg-rose-100 text-rose-800 border-rose-400'
+                    ? 'bg-[#EEF3EB] text-[#355A34] border-[#355A34]/25'
+                    : 'bg-rose-50 text-[#B91C1C] border-rose-200'
                 }`}
               >
                 {room.status === 'open' ? '● Đang mở' : '● Đã đóng'}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E6F2FA] border border-[#071E12]/30 text-xs font-extrabold text-[#0F2942]">
-                <UserCheck className="w-3.5 h-3.5 text-[#FF6B00]" />
-                <span>GV: {ownerTeacherName}</span>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#6E665E]">
+                <UserCheck className="w-3.5 h-3.5 text-[#C24E0E]" />
+                <span>GV: <span className="text-[#222220]">{ownerTeacherName}</span></span>
               </span>
               {room.status === 'open' && (
                 <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-mono font-extrabold ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-mono font-semibold tabular-nums ${
                     isExpiringSoon
-                      ? 'bg-amber-200 text-amber-950 border-amber-500 animate-pulse'
-                      : 'bg-white text-[#0F2942] border-[#071E12]/30'
+                      ? 'bg-[#FCE9D6] text-[#9A3C09] border-[#C24E0E]/45 animate-pulse'
+                      : 'bg-white text-[#222220] border-[#E6DDD3]'
                   }`}
                   title="Phòng sẽ tự động đóng sau 15 phút để đảm bảo an toàn phiên học"
                 >
-                  <Clock className="w-3.5 h-3.5 text-[#D9480F]" />
+                  <Clock className="w-3.5 h-3.5 text-[#C24E0E]" />
                   <span>Tự đóng sau {formatCountdownMmSs(remainingMs)}</span>
                 </span>
               )}
@@ -286,13 +286,13 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
                   type="button"
                   onClick={() => onExtendTimer(room.id)}
                   title="Đặt lại bộ đếm tự đóng thêm 15 phút"
-                  className="px-2 py-0.5 rounded-lg bg-white hover:bg-[#FFD233] border border-[#071E12] text-[11px] font-extrabold text-[#0F2942] cursor-pointer"
+                  className="px-2.5 py-0.5 rounded-lg bg-white hover:bg-[#FCE9D6] border border-[#DDD4C9] text-[11px] font-semibold text-[#9A3C09] transition-colors cursor-pointer"
                 >
                   +15p
                 </button>
               )}
             </div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#0F2942]">{lesson.fullTitle}</h2>
+            <h2 className="text-lg sm:text-xl font-extrabold text-[#222220]">{lesson.fullTitle}</h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -301,7 +301,7 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
                 value={room.teacherId}
                 onChange={(e) => onChangeRoomTeacher(e.target.value)}
                 title="Chọn phòng của giáo viên"
-                className="px-3 py-2 rounded-xl bg-white border-2 border-[#071E12] text-xs font-extrabold text-[#0F2942] outline-none"
+                className="px-3 py-2 rounded-xl bg-white border border-[#DDD4C9] text-xs font-semibold text-[#222220] outline-none focus:border-[#C24E0E]"
               >
                 {assignableTeachers.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -311,13 +311,13 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
               </select>
             )}
 
-            <div className="px-3.5 py-2 rounded-xl bg-white border-2 border-[#071E12] font-mono text-sm font-extrabold text-[#FF6B00] flex items-center gap-2">
+            <div className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD4C9] font-mono text-sm font-bold text-[#C24E0E] flex items-center gap-2">
               <span>{room.roomCode || 'CHƯA CÓ MÃ'}</span>
               <button
                 type="button"
                 onClick={() => onRegenerateCode(room.id)}
                 title="Đổi mã phòng mới"
-                className="p-1 rounded-lg hover:bg-slate-100 text-[#0C2332] cursor-pointer"
+                className="p-1 rounded-lg hover:bg-[#F4EEE7] text-[#6E665E] hover:text-[#222220] transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -326,10 +326,10 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
             <button
               type="button"
               onClick={() => onToggleStatus(room.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 room.status === 'open'
-                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  ? 'bg-[#B91C1C] hover:bg-[#991B1B] text-white shadow-[0_4px_12px_rgba(185,28,28,0.20)]'
+                  : 'bg-[#355A34] hover:bg-[#2A4929] text-white shadow-[0_4px_12px_rgba(53,90,52,0.20)]'
               }`}
             >
               {room.status === 'open' ? (
@@ -348,7 +348,7 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
             <button
               type="button"
               onClick={() => void handleCopyStudentLink()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#E85D00] text-white border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white shadow-[0_6px_18px_rgba(194,78,14,0.22)] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Phát link cho HS</span>
@@ -357,25 +357,25 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
             <button
               type="button"
               onClick={() => onOpenStudentPreview(room.roomCode)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E6F2FA] hover:bg-[#FFD233] text-[#0C2332] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F4EEE7] text-[#222220] border border-[#DDD4C9] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3.5 h-3.5 text-[#6E665E]" />
               <span>Xem góc nhìn HS</span>
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#071E12]/10 text-xs">
-          <label className="inline-flex items-center gap-2 font-bold cursor-pointer select-none">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E6DDD3] text-xs">
+          <label className="inline-flex items-center gap-2 font-medium text-[#222220] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={room.allowRejoin}
               onChange={() => onToggleAllowRejoin(room.id)}
-              className="w-4 h-4 accent-[#FF6B00]"
+              className="w-4 h-4 accent-[#C24E0E]"
             />
             <span>Cho phép học sinh vào lại bằng tên cũ</span>
           </label>
-          <div className="font-mono text-[11px] text-[#3E4C59] truncate max-w-md">
+          <div className="font-mono text-[11px] text-[#6E665E] truncate max-w-md">
             {room.status === 'closed'
               ? 'Mở lại phòng sẽ tự cấp mã & link mới (link cũ vô hiệu hóa).'
               : `Link HS: ${studentUrl}`}
@@ -400,14 +400,14 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
               setGameTitle('');
               setGameUrl('');
             }}
-            className="pt-3 border-t border-[#071E12]/10 grid grid-cols-1 md:grid-cols-12 gap-2"
+            className="pt-3 border-t border-[#E6DDD3] grid grid-cols-1 md:grid-cols-12 gap-2"
           >
             <input
               type="text"
               value={gameTitle}
               onChange={(e) => setGameTitle(e.target.value)}
               placeholder="Tên trò chơi (tùy chọn)"
-              className="md:col-span-3 px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs outline-none"
+              className="md:col-span-3 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs outline-none focus:border-[#C24E0E]"
             />
             <input
               type="text"
@@ -415,19 +415,19 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
               value={gameUrl}
               onChange={(e) => setGameUrl(e.target.value)}
               placeholder="Dán link trò chơi (Wordwall, Quizizz, /Game...html)..."
-              className="md:col-span-5 px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-mono outline-none"
+              className="md:col-span-5 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-mono outline-none focus:border-[#C24E0E]"
             />
             <select
               value={gameMode}
               onChange={(e) => setGameMode(e.target.value as 'game_embed' | 'game_newtab')}
-              className="md:col-span-2 px-3 py-2 rounded-xl border-2 border-[#071E12] bg-white text-xs font-bold outline-none"
+              className="md:col-span-2 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-semibold outline-none focus:border-[#C24E0E]"
             >
               <option value="game_embed">Nhúng trực tiếp</option>
               <option value="game_newtab">Mở tab mới</option>
             </select>
             <button
               type="submit"
-              className="md:col-span-2 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-[#FF6B00] hover:bg-[#E85D00] text-white border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+              className="md:col-span-2 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Nhúng & Phát</span>
@@ -436,58 +436,67 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
         )}
       </section>
 
-      {/* Sub-Navigation Pills */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Sub-Navigation Underline Tabs */}
+      <div className="bg-[#FAF7F3] rounded-2xl border border-[#E6DDD3] px-4 shadow-[0_4px_14px_rgba(38,32,26,0.04)] flex flex-wrap items-center gap-6">
         <button
           type="button"
           onClick={() => setActiveSubTab('dashboard')}
-          className={`px-4 py-2 rounded-xl border-2 border-[#071E12] text-xs font-extrabold cursor-pointer ${
+          className={`relative py-3 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
             activeSubTab === 'dashboard'
-              ? 'bg-[#0F2942] text-white shadow-[2px_2px_0px_#071E12]'
-              : 'bg-[#FFF8EB] text-[#0C2332] hover:bg-[#FFD233]'
+              ? 'text-[#C24E0E]'
+              : 'text-[#6E665E] hover:text-[#222220]'
           }`}
         >
           {isGameRoom
             ? `Quan sát chơi (${participants.length})`
             : `Theo dõi học sinh (${participants.length})`}
+          {activeSubTab === 'dashboard' && (
+            <span className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#C24E0E]" />
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('exercises')}
-          className={`px-4 py-2 rounded-xl border-2 border-[#071E12] text-xs font-extrabold cursor-pointer ${
+          className={`relative py-3 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
             activeSubTab === 'exercises'
-              ? 'bg-[#0F2942] text-white shadow-[2px_2px_0px_#071E12]'
-              : 'bg-[#FFF8EB] text-[#0C2332] hover:bg-[#FFD233]'
+              ? 'text-[#C24E0E]'
+              : 'text-[#6E665E] hover:text-[#222220]'
           }`}
         >
           {isGameRoom ? `Trò chơi trong phòng (${exercises.length})` : `Bài tập trong phòng (${exercises.length})`}
+          {activeSubTab === 'exercises' && (
+            <span className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#C24E0E]" />
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('leaderboard')}
-          className={`px-4 py-2 rounded-xl border-2 border-[#071E12] text-xs font-extrabold cursor-pointer ${
+          className={`relative py-3 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
             activeSubTab === 'leaderboard'
-              ? 'bg-[#0F2942] text-white shadow-[2px_2px_0px_#071E12]'
-              : 'bg-[#FFF8EB] text-[#0C2332] hover:bg-[#FFD233]'
+              ? 'text-[#C24E0E]'
+              : 'text-[#6E665E] hover:text-[#222220]'
           }`}
         >
           {isGameRoom ? 'Bảng điểm trò chơi' : 'Bảng điểm phòng'}
+          {activeSubTab === 'leaderboard' && (
+            <span className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#C24E0E]" />
+          )}
         </button>
       </div>
 
       {/* Dashboard Tab */}
       {activeSubTab === 'dashboard' && (
-        <section className="bg-[#FFF8EB] rounded-3xl border-2 border-[#071E12] p-5 sm:p-6 shadow-[5px_5px_0px_#071E12] space-y-5">
+        <section className="bg-[#FAF7F3] rounded-3xl border border-[#E6DDD3] p-5 sm:p-6 shadow-[0_6px_24px_rgba(38,32,26,0.05)] space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-extrabold text-[#0F2942]">
+              <h3 className="text-base font-extrabold text-[#222220] tabular-nums">
                 {isGameRoom
                   ? `Quan sát học sinh chơi trực tiếp (${participants.length} HS)`
                   : `Danh sách học sinh trong phòng (${participants.length})`}
               </h3>
-              <p className="text-xs text-[#3E4C59] mt-0.5">
+              <p className="text-xs text-[#6E665E] mt-0.5">
                 {isGameRoom
                   ? 'Cộng điểm thưởng nhanh và theo dõi trạng thái học sinh.'
                   : 'Theo dõi bài làm trực tiếp (bảng con, ảnh chụp, thao tác HTML), chấm điểm và phản hồi.'}
@@ -504,14 +513,14 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
                 <button
                   type="button"
                   onClick={() => onRequestSyncStudents(room.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#FF6B00]" />
+                  <RefreshCw className="w-3.5 h-3.5 text-[#C24E0E]" />
                   <span>Cập nhật màn hình HS</span>
                 </button>
               )}
 
-              <div className="inline-flex items-center bg-[#E6F2FA] border-2 border-[#071E12] p-1 rounded-xl text-xs font-bold">
+              <div className="inline-flex items-center bg-[#F4EEE7] border border-[#E6DDD3] p-1 rounded-xl text-xs font-semibold">
                 {([1, 2, 3] as const).map((n) => (
                   <button
                     key={n}
@@ -519,8 +528,8 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
                     onClick={() => setCols(n)}
                     className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                       cols === n
-                        ? 'bg-[#0F2942] text-[#FFF8EB]'
-                        : 'text-[#0C2332] hover:bg-white/70'
+                        ? 'bg-[#222220] text-white shadow-sm'
+                        : 'text-[#6E665E] hover:text-[#222220]'
                     }`}
                   >
                     {n === 1 ? '1 cột lớn' : `${n} cột`}
@@ -531,20 +540,20 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
           </div>
 
           {room.status === 'closed' ? (
-            <div className="rounded-2xl border-2 border-dashed border-rose-400 bg-rose-50/80 p-8 text-center space-y-1.5">
-              <div className="text-sm font-extrabold text-rose-800">
+            <div className="rounded-2xl border border-dashed border-rose-300 bg-rose-50/70 p-8 text-center space-y-1.5">
+              <div className="text-sm font-bold text-[#B91C1C]">
                 {isGameRoom ? 'Phòng trò chơi đã đóng' : 'Phòng luyện tập đã đóng'}
               </div>
-              <p className="text-xs text-[#3E4C59]">
+              <p className="text-xs text-[#6E665E]">
                 Mở lại phòng ở thanh điều khiển phía trên hoặc xem tổng kết tại tab Bảng điểm.
               </p>
             </div>
           ) : participants.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-[#071E12]/40 bg-[#E6F2FA]/60 p-8 text-center text-xs sm:text-sm text-[#3E4C59] space-y-3">
+            <div className="rounded-2xl border border-dashed border-[#DDD4C9] bg-[#F4EEE7]/65 p-8 text-center text-xs sm:text-sm text-[#6E665E] space-y-3">
               <div>
                 Chưa có học sinh nào tham gia phòng này. Nhấn{' '}
-                <strong className="text-[#0C2332]">Phát link cho HS</strong> hoặc bấm{' '}
-                <strong className="text-[#0C2332]">Xem góc nhìn HS</strong> để thử nghiệm ngay.
+                <strong className="text-[#222220]">Phát link cho HS</strong> hoặc bấm{' '}
+                <strong className="text-[#222220]">Xem góc nhìn HS</strong> để thử nghiệm ngay.
               </div>
             </div>
           ) : (
@@ -595,7 +604,7 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
                 return (
                   <div
                     key={p.id}
-                    className="rounded-2xl bg-white border-2 border-[#071E12] p-4 shadow-[3px_3px_0px_#071E12] space-y-3"
+                    className="rounded-2xl bg-white border border-[#E6DDD3] p-4 shadow-[0_4px_16px_rgba(38,32,26,0.04)] space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>

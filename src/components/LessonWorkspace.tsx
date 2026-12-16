@@ -560,9 +560,9 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               onMouseEnter={() => setSidebarHovered(true)}
               onClick={() => setSidebarPinned(true)}
               title="Mở mục lục bài học"
-              className="fixed bottom-4 left-4 z-[95] inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#FFF8EB] hover:bg-[#FFD233] text-[#0F2942] border-2 border-[#071E12] shadow-[4px_4px_0px_#071E12] text-xs font-extrabold cursor-pointer no-print"
+              className="fixed bottom-4 left-4 z-[95] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#FAF7F3]/95 backdrop-blur hover:bg-[#FCE9D6] text-[#222220] border border-[#DDD4C9] shadow-[0_8px_24px_rgba(38,32,26,0.12)] text-xs font-semibold transition-colors cursor-pointer no-print"
             >
-              <ChevronRight className="w-4 h-4 text-[#D9480F]" />
+              <ChevronRight className="w-4 h-4 text-[#C24E0E]" />
               <span>Mục lục · Bài {lesson.num}</span>
             </button>
           )}
@@ -577,15 +577,15 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               setSidebarHovered(false);
             }
           }}
-          className="fixed left-0 top-0 bottom-0 z-50 w-[290px] sm:w-[315px] bg-[#FFF8EB] border-r-2 border-[#071E12] shadow-[8px_0px_28px_rgba(7,30,18,0.45)] flex flex-col text-[#0C2332] animate-fade-slide-up no-print"
+          className="fixed left-0 top-0 bottom-0 z-50 w-[290px] sm:w-[315px] bg-[#FAF7F3] border-r border-[#E6DDD3] shadow-[12px_0_36px_rgba(38,32,26,0.14)] flex flex-col text-[#222220] animate-fade-slide-up no-print"
         >
           {/* Sidebar Header */}
-          <div className="px-4 pt-4 pb-3 border-b border-[#071E12]/15 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 pt-4 pb-3 border-b border-[#E6DDD3] flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#D9480F]">
-                MỤC LỤC BÀI HỌC
+              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C24E0E]">
+                Mục lục bài học
               </div>
-              <div className="text-base font-extrabold text-[#0F2942] truncate">
+              <div className="text-base font-extrabold text-[#222220] truncate">
                 Bài {lesson.num}
               </div>
             </div>
@@ -594,9 +594,9 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#E6F2FA] hover:bg-[#FFD233] border border-[#071E12] text-xs font-extrabold text-[#0F2942] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5 text-[#6E665E]" />
                 <span>Trang chủ</span>
               </button>
               <button
@@ -606,7 +606,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   setSidebarHovered(false);
                 }}
                 title="Đóng mục lục"
-                className="p-1.5 rounded-xl hover:bg-white border border-transparent hover:border-[#071E12]/30 text-[#0C2332] cursor-pointer"
+                className="p-1.5 rounded-xl hover:bg-white border border-transparent hover:border-[#DDD4C9] text-[#6E665E] hover:text-[#222220] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -628,20 +628,20 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               return (
                 <div
                   key={group.key}
-                  className="bg-white rounded-2xl border-2 border-[#071E12] p-2.5 space-y-1.5"
+                  className="bg-white rounded-2xl border border-[#E6DDD3] p-2.5 space-y-1.5 shadow-[0_2px_8px_rgba(38,32,26,0.03)]"
                 >
                   <button
                     type="button"
                     onClick={() =>
                       setCollapsedGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
                     }
-                    className="w-full flex items-center justify-between px-1.5 py-1 text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                    className="w-full flex items-center justify-between px-1.5 py-1 text-xs font-bold text-[#222220] cursor-pointer"
                   >
                     <span>{group.label}</span>
                     {isCollapsed ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                      <ChevronDown className="w-3.5 h-3.5 text-[#9A9086]" />
                     ) : (
-                      <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
+                      <ChevronUp className="w-3.5 h-3.5 text-[#9A9086]" />
                     )}
                   </button>
 
@@ -662,21 +662,21 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                             key={item.key}
                             type="button"
                             onClick={() => handleSelectSection(item)}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-xs font-extrabold transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                               selected
-                                ? 'bg-[#0B2228] text-white'
+                                ? 'bg-[#222220] text-white'
                                 : isPractice
-                                ? 'bg-[#E6F2FA] hover:bg-[#d7ebf8] text-[#0F2942]'
-                                : 'text-[#3E4C59] hover:bg-[#FFF8EB] hover:text-[#0F2942]'
+                                ? 'bg-[#FCE9D6]/65 hover:bg-[#FCE9D6] text-[#9A3C09]'
+                                : 'text-[#6E665E] hover:bg-[#FAF7F3] hover:text-[#222220]'
                             }`}
                           >
                             <span className="truncate">{item.label}</span>
                             {count > 0 && (
                               <span
-                                className={`w-5 h-5 rounded border text-[10px] font-mono flex items-center justify-center shrink-0 ${
+                                className={`w-5 h-5 rounded-md border text-[10px] font-mono tabular-nums flex items-center justify-center shrink-0 ${
                                   selected
-                                    ? 'bg-white/15 border-white/30 text-white'
-                                    : 'bg-slate-50 border-slate-300 text-slate-600'
+                                    ? 'bg-white/15 border-white/25 text-white'
+                                    : 'bg-[#FAF7F3] border-[#E6DDD3] text-[#6E665E]'
                                 }`}
                               >
                                 {count}
@@ -694,11 +694,11 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
 
           {/* Empty-section toggle ONLY visible to Admin */}
           {isAdmin && (
-            <div className="p-3 border-t border-[#071E12]/15 bg-white/70 shrink-0">
+            <div className="p-3 border-t border-[#E6DDD3] bg-[#F4EEE7]/70 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowEmptySections((v) => !v)}
-                className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#E6F2FA] border border-[#071E12] text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#FAF7F3] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer"
               >
                 {showEmptySections ? 'Ẩn mục chưa có tài liệu' : 'Hiện tất cả mục (Admin)'}
               </button>
@@ -715,17 +715,17 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setSidebarPinned(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFF8EB] hover:bg-[#FFD233] text-[#0F2942] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF7F3] hover:bg-[#FCE9D6] text-[#222220] border border-[#DDD4C9] shadow-[0_2px_8px_rgba(38,32,26,0.04)] text-xs font-semibold transition-colors cursor-pointer"
               >
-                <ChevronRight className="w-3.5 h-3.5 text-[#D9480F]" />
+                <ChevronRight className="w-3.5 h-3.5 text-[#C24E0E]" />
                 <span>Mục lục · Bài {lesson.num}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setManagingRoomNum(null)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFF8EB] hover:bg-[#FFD233] text-[#0C2332] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F4EEE7] text-[#222220] border border-[#DDD4C9] text-xs font-semibold transition-colors cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5 text-[#6E665E]" />
                 <span>Quay lại nội dung trình chiếu</span>
               </button>
             </div>
@@ -773,17 +773,17 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             />
           </div>
         ) : managingRoomNum !== null ? (
-          <div className="rounded-3xl bg-[#FFF8EB] border-2 border-[#071E12] p-8 text-center text-sm font-extrabold text-[#0F2942]">
+          <div className="rounded-3xl bg-[#FAF7F3] border border-[#E6DDD3] p-8 text-center text-sm font-semibold text-[#6E665E]">
             Đang khởi tạo phòng học...
           </div>
         ) : currentSection.kind === 'title_stage' ? (
-          /* Title Stage matching reference screenshot */
+          /* Title Stage */
           <section
             className={`${
               stageFullscreen
-                ? 'fixed inset-0 z-[90] bg-[#0B2B1E] p-3 sm:p-6 flex flex-col justify-center'
-                : 'bg-[#FFF8EB] rounded-3xl border-2 border-[#071E12] p-4 sm:p-6 shadow-[6px_6px_0px_#071E12]'
-            } text-[#0C2332] space-y-4`}
+                ? 'fixed inset-0 z-[90] bg-[#F4EFEA] p-3 sm:p-6 flex flex-col justify-center'
+                : 'bg-[#FAF7F3] rounded-3xl border border-[#E6DDD3] p-4 sm:p-6 shadow-[0_8px_28px_rgba(38,32,26,0.05)]'
+            } text-[#222220] space-y-4`}
           >
             {/* Compact Top Action Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -791,10 +791,10 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setSidebarPinned((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#E6F2FA] border-2 border-[#071E12] text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer"
                 >
                   <span>Bài {lesson.num}</span>
-                  <span className="text-[#D9480F]">· {currentSection.label}</span>
+                  <span className="text-[#C24E0E]">· {currentSection.label}</span>
                 </button>
               </div>
 
@@ -804,7 +804,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   onClick={handlePrevSection}
                   disabled={!canGoPrev}
                   title="Mục trước"
-                  className="w-8 h-8 rounded-lg bg-white hover:bg-[#E6F2FA] border border-slate-300 flex items-center justify-center text-[#0F2942] disabled:opacity-35 cursor-pointer"
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] flex items-center justify-center text-[#222220] disabled:opacity-35 transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -813,14 +813,14 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   onClick={handleNextSection}
                   disabled={!canGoNext}
                   title="Mục tiếp theo"
-                  className="w-8 h-8 rounded-lg bg-[#0B2228] hover:bg-[#163A5C] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                  className="w-8 h-8 rounded-xl bg-[#222220] hover:bg-[#3A3733] text-white flex items-center justify-center disabled:opacity-35 transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setTitleAnimKey((k) => k + 1)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FFD233] hover:bg-[#FFE066] text-[#0C2332] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] text-[#9A3C09] border border-[#F3A85B]/45 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Chạy chữ</span>
@@ -828,7 +828,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleFullscreen}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E6F2FA] text-[#0F2942] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F4EEE7] text-[#222220] border border-[#DDD4C9] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   {stageFullscreen ? (
                     <>
@@ -846,7 +846,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             </div>
 
             {/* 16:9 Whiteboard Frame with Official Illustration */}
-            <div className="relative w-full max-w-6xl mx-auto aspect-video rounded-3xl overflow-hidden border-2 border-[#071E12] shadow-[5px_5px_0px_#071E12] bg-[#FFFDF5]">
+            <div className="relative w-full max-w-6xl mx-auto aspect-video rounded-3xl overflow-hidden border border-[#E6DDD3] shadow-[0_10px_32px_rgba(38,32,26,0.08)] bg-[#FAF7F3]">
               <img
                 src="/assets/aistudio/image_dcc4b215.png"
                 alt="Khung bài giảng Everest Toán 6"
@@ -856,12 +856,12 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 key={titleAnimKey}
                 className="relative z-10 h-full w-full flex flex-col items-center justify-center text-center px-[17%] sm:px-[20%] pb-[4%]"
               >
-                <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-[#FFEFE2] border border-[#FFAD75] text-[11px] sm:text-xs font-extrabold text-[#D9480F] uppercase tracking-wider mb-3 sm:mb-4">
+                <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-[#FCE9D6] border border-[#F3A85B]/50 text-[11px] sm:text-xs font-bold text-[#9A3C09] uppercase tracking-wider mb-3 sm:mb-4">
                   <span>
                     {lesson.topicCode.toUpperCase()} · BÀI {lesson.num}
                   </span>
                 </div>
-                <h2 className="text-lg sm:text-3xl lg:text-4xl font-extrabold text-[#0F2942] leading-snug">
+                <h2 className="text-lg sm:text-3xl lg:text-4xl font-extrabold text-[#222220] leading-snug">
                   {titleWords.map((word, idx) => (
                     <span
                       key={`${titleAnimKey}-${idx}`}
@@ -872,7 +872,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                     </span>
                   ))}
                 </h2>
-                <p className="mt-2.5 sm:mt-4 text-xs sm:text-base font-bold text-[#1E6B43]">
+                <p className="mt-2.5 sm:mt-4 text-xs sm:text-base font-semibold text-[#355A34]">
                   {lesson.topicTitle}
                 </p>
               </div>
@@ -884,10 +884,10 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             className={`${
               stageFullscreen
                 ? 'fixed inset-0 z-[105] bg-white flex flex-col'
-                : `rounded-3xl border-2 border-[#071E12] p-2 sm:p-3 shadow-[5px_5px_0px_#071E12] flex flex-col gap-2 ${
-                    currentSection.surface === 'blue' ? 'bg-[#E6F2FA]' : 'bg-[#FFF8EB]'
+                : `rounded-3xl border border-[#E6DDD3] p-2.5 sm:p-3.5 shadow-[0_6px_24px_rgba(38,32,26,0.05)] flex flex-col gap-2.5 ${
+                    currentSection.surface === 'blue' ? 'bg-[#F4EEE7]' : 'bg-[#FAF7F3]'
                   }`
-            } text-[#0C2332]`}
+            } text-[#222220]`}
           >
             {/* Hover zone when in Fullscreen so controls auto-hide until hovered */}
             {stageFullscreen && !fullscreenBarHovered && (
@@ -902,7 +902,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
               onMouseLeave={() => setFullscreenBarHovered(false)}
               className={
                 stageFullscreen
-                  ? `fixed top-2 right-3 z-[115] flex flex-wrap items-center gap-1.5 rounded-2xl border-2 border-[#071E12] bg-[#FFF8EB]/95 backdrop-blur px-2.5 py-1.5 shadow-[4px_4px_0px_#071E12] transition-opacity duration-200 ${
+                  ? `fixed top-2 right-3 z-[115] flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DDD4C9] bg-[#FAF7F3]/95 backdrop-blur px-2.5 py-1.5 shadow-[0_10px_28px_rgba(38,32,26,0.14)] transition-opacity duration-200 ${
                       fullscreenBarHovered ? 'opacity-100' : 'opacity-25 hover:opacity-100'
                     }`
                   : 'flex flex-wrap items-center justify-between gap-2 shrink-0'
@@ -912,10 +912,10 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setSidebarPinned((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer"
                 >
                   <span>Bài {lesson.num}</span>
-                  <span className="text-[#D9480F]">· {currentSection.label}</span>
+                  <span className="text-[#C24E0E]">· {currentSection.label}</span>
                 </button>
 
                 {/* Switcher tabs ONLY when this section has 2+ links (first link is already open!) */}
@@ -931,10 +931,10 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                           type="button"
                           onClick={() => setSelectedItemIndex(idx)}
                           title={title}
-                          className={`max-w-[200px] truncate px-2.5 py-1 rounded-xl border border-[#071E12] text-xs font-extrabold cursor-pointer ${
+                          className={`max-w-[200px] truncate px-2.5 py-1 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#0F2942] text-white'
-                              : 'bg-white hover:bg-[#FFD233] text-[#0C2332]'
+                              ? 'bg-[#222220] border-[#222220] text-white'
+                              : 'bg-white border-[#DDD4C9] hover:bg-[#FCE9D6] text-[#222220]'
                           }`}
                         >
                           {idx + 1}. {title}
@@ -951,7 +951,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   onClick={handlePrevSection}
                   disabled={!canGoPrev}
                   title="Mục trước"
-                  className="w-8 h-8 rounded-lg bg-white hover:bg-[#FFD233] border border-[#071E12]/30 flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] flex items-center justify-center text-[#222220] disabled:opacity-35 transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -960,7 +960,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   onClick={handleNextSection}
                   disabled={!canGoNext}
                   title="Mục tiếp theo"
-                  className="w-8 h-8 rounded-lg bg-[#0B2228] text-white flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                  className="w-8 h-8 rounded-xl bg-[#222220] hover:bg-[#3A3733] text-white flex items-center justify-center disabled:opacity-35 transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -973,9 +973,9 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                       onEnsureRoomOpen(lesson.id, currentRoomNumber, selectedRoomTeacherId);
                       setManagingRoomNum(currentRoomNumber);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#0F2942] hover:bg-[#163A5C] text-white border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white shadow-[0_4px_12px_rgba(194,78,14,0.22)] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <DoorOpen className="w-3.5 h-3.5 text-[#FFD233]" />
+                    <DoorOpen className="w-3.5 h-3.5" />
                     <span>Phòng HS Live</span>
                   </button>
                 )}
@@ -985,9 +985,9 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                     type="button"
                     onClick={() => void onRefreshContent()}
                     title="Cập nhật nội dung mới nhất từ Admin"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#FF6B00]" />
+                    <RefreshCw className="w-3.5 h-3.5 text-[#C24E0E]" />
                     <span className="hidden sm:inline">Cập nhật</span>
                   </button>
                 )}
@@ -996,7 +996,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   type="button"
                   onClick={handleToggleFullscreen}
                   title={stageFullscreen ? 'Thoát toàn màn hình' : 'Mở toàn màn hình'}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer"
                 >
                   {stageFullscreen ? (
                     <>
@@ -1017,7 +1017,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                     type="button"
                     onClick={openAdminModal}
                     title="Chỉnh sửa / Bổ sung / Xóa học liệu (Admin)"
-                    className="p-1.5 rounded-xl bg-[#FFD233] hover:bg-[#FFE066] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-[#0C2332] cursor-pointer"
+                    className="p-1.5 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] border border-[#F3A85B]/45 text-[#9A3C09] transition-colors cursor-pointer"
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
@@ -1028,16 +1028,16 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             {/* Optional Homework Note Banner (Read-only display for teachers/class) */}
             {currentSection.kind === 'homework' &&
               (existingHwMeta.note.trim() || existingHwMeta.dueDate) && (
-                <div className="rounded-2xl bg-white border-2 border-[#071E12] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-[#0C2332]">
-                    <Calendar className="w-4 h-4 text-[#FF6B00] shrink-0" />
+                <div className="rounded-2xl bg-white border border-[#E6DDD3] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-[#222220]">
+                    <Calendar className="w-4 h-4 text-[#C24E0E] shrink-0" />
                     <span>
                       <strong>Dặn dò BTVN:</strong>{' '}
                       {existingHwMeta.note || 'Xem tài liệu BTVN bên dưới.'}
                     </span>
                   </div>
                   {existingHwMeta.dueDate && (
-                    <span className="px-2.5 py-0.5 rounded-lg bg-[#FFD233] border border-[#071E12] font-mono font-extrabold">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#FCE9D6] text-[#9A3C09] font-mono font-bold">
                       Hạn nộp: {existingHwMeta.dueDate}
                     </span>
                   )}
@@ -1046,22 +1046,22 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
 
             {/* Direct Full-Stage Link / Embedded Viewer */}
             {!activeStageItem ? (
-              <div className="rounded-2xl border-2 border-dashed border-[#071E12]/30 bg-white/80 p-10 text-center space-y-2">
-                <BookOpen className="w-8 h-8 text-[#0F2942]/40 mx-auto" />
-                <div className="text-sm font-extrabold text-[#0C2332]">
+              <div className="rounded-2xl border border-dashed border-[#DDD4C9] bg-white/80 p-10 text-center space-y-2">
+                <BookOpen className="w-8 h-8 text-[#C1B7AC] mx-auto" />
+                <div className="text-sm font-bold text-[#222220]">
                   Chưa có học liệu nào trong mục này
                 </div>
                 {isAdmin && (
-                  <p className="text-xs text-[#3E4C59]">
-                    Nhấn icon <Pencil className="w-3.5 h-3.5 inline text-[#FF6B00]" /> ở góc phải
+                  <p className="text-xs text-[#6E665E]">
+                    Nhấn icon <Pencil className="w-3.5 h-3.5 inline text-[#C24E0E]" /> ở góc phải
                     trên để bổ sung học liệu / link cho mục này.
                   </p>
                 )}
               </div>
             ) : isBuiltinQuiz && activeStageItem.kind === 'exercise' ? (
-              <div className="rounded-2xl bg-white border-2 border-[#071E12] p-5 space-y-3">
+              <div className="rounded-2xl bg-white border border-[#E6DDD3] p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-extrabold text-[#0F2942]">
+                  <h3 className="text-base font-bold text-[#222220]">
                     {activeStageItem.data.title}
                   </h3>
                   <button
@@ -1072,7 +1072,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                         setManagingRoomNum(currentRoomNumber);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] text-white border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <DoorOpen className="w-4 h-4" />
                     <span>Mở phòng HS làm bài</span>
@@ -1082,16 +1082,16 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   {activeStageItem.data.questions!.map((q, i) => (
                     <div
                       key={q.id}
-                      className="rounded-xl bg-[#FFF8EB] border border-[#071E12]/25 p-3 space-y-1"
+                      className="rounded-xl bg-[#FAF7F3] border border-[#E6DDD3] p-3.5 space-y-1"
                     >
-                      <div className="text-xs font-extrabold text-[#D9480F]">Câu {i + 1}</div>
-                      <div className="text-sm font-bold text-[#0F2942]">{q.prompt}</div>
+                      <div className="text-xs font-bold text-[#C24E0E]">Câu {i + 1}</div>
+                      <div className="text-sm font-semibold text-[#222220]">{q.prompt}</div>
                       {q.options && (
                         <div className="flex flex-wrap gap-2 pt-1">
                           {q.options.map((opt) => (
                             <span
                               key={opt}
-                              className="px-2.5 py-1 rounded-lg bg-white border border-[#071E12]/20 text-xs font-semibold"
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#E6DDD3] text-xs font-medium text-[#222220]"
                             >
                               {opt}
                             </span>
@@ -1103,17 +1103,17 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 </div>
               </div>
             ) : isGameNewTab && resolvedStageUrl ? (
-              <div className="rounded-2xl bg-white border-2 border-[#071E12] p-10 text-center space-y-4">
-                <Gamepad2 className="w-12 h-12 text-[#FF6B00] mx-auto" />
-                <h3 className="text-lg font-extrabold text-[#0F2942]">
+              <div className="rounded-2xl bg-white border border-[#E6DDD3] p-10 text-center space-y-4">
+                <Gamepad2 className="w-12 h-12 text-[#C24E0E] mx-auto" />
+                <h3 className="text-lg font-extrabold text-[#222220]">
                   {activeStageItem.data.title}
                 </h3>
-                <p className="text-xs text-[#3E4C59] font-mono break-all">{resolvedStageUrl}</p>
+                <p className="text-xs text-[#6E665E] font-mono break-all">{resolvedStageUrl}</p>
                 <a
                   href={resolvedStageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#FF6B00] hover:bg-[#E85D00] text-white border-2 border-[#071E12] shadow-[4px_4px_0px_#071E12] text-sm font-extrabold"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white shadow-[0_6px_18px_rgba(194,78,14,0.22)] text-sm font-semibold transition-colors"
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>Mở trò chơi ngay</span>
@@ -1124,7 +1124,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 className={`${
                   stageFullscreen
                     ? 'flex-1 min-h-0 h-screen'
-                    : 'rounded-2xl border-2 border-[#071E12] h-[calc(100vh-5.25rem)] min-h-[540px]'
+                    : 'rounded-2xl border border-[#E6DDD3] h-[calc(100vh-5.25rem)] min-h-[540px]'
                 } bg-white overflow-y-auto`}
               >
                 <iframe
@@ -1142,7 +1142,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 className={`${
                   stageFullscreen
                     ? 'flex-1 min-h-0 h-screen'
-                    : 'rounded-2xl border-2 border-[#071E12] h-[calc(100vh-5.25rem)] min-h-[540px]'
+                    : 'rounded-2xl border border-[#E6DDD3] h-[calc(100vh-5.25rem)] min-h-[540px]'
                 } bg-white flex items-center justify-center p-4 overflow-auto`}
               >
                 <img
@@ -1157,7 +1157,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 className={`${
                   stageFullscreen
                     ? 'flex-1 min-h-0 h-screen'
-                    : 'rounded-2xl border-2 border-[#071E12] h-[calc(100vh-5.25rem)] min-h-[540px]'
+                    : 'rounded-2xl border border-[#E6DDD3] h-[calc(100vh-5.25rem)] min-h-[540px]'
                 } bg-white overflow-y-auto`}
               >
                 <iframe
@@ -1172,8 +1172,8 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 />
               </div>
             ) : (
-              <div className="rounded-2xl border-2 border-dashed border-[#071E12]/30 bg-white p-10 text-center space-y-3">
-                <div className="text-sm font-extrabold text-[#0F2942]">
+              <div className="rounded-2xl border border-dashed border-[#DDD4C9] bg-white p-10 text-center space-y-3">
+                <div className="text-sm font-bold text-[#222220]">
                   {activeStageItem.data.title}
                 </div>
                 {activeStageItem.kind === 'material' &&
@@ -1181,7 +1181,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onDownloadMaterial(activeStageItem.data)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] text-[#9A3C09] border border-[#F3A85B]/45 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       <span>Tải file về máy</span>
                     </button>
@@ -1194,7 +1194,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
 
       {/* Bottom-right floating section pager (< 1/N >) skipping empty sections */}
       {managingRoomNum === null && (
-        <div className="fixed bottom-4 right-4 z-[95] bg-[#FFF8EB] rounded-2xl border-2 border-[#071E12] shadow-[4px_4px_0px_#071E12] p-1.5 flex items-center gap-1.5 no-print">
+        <div className="fixed bottom-4 right-4 z-[95] bg-[#FAF7F3]/95 backdrop-blur rounded-2xl border border-[#DDD4C9] shadow-[0_8px_24px_rgba(38,32,26,0.12)] p-1.5 flex items-center gap-1.5 no-print">
           <button
             type="button"
             onClick={handlePrevSection}
@@ -1202,14 +1202,14 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             title="Mục có tài liệu trước đó"
             className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
               canGoPrev
-                ? 'bg-white hover:bg-[#E6F2FA] text-[#0F2942] border border-[#071E12]/20 cursor-pointer'
-                : 'text-slate-400 cursor-not-allowed'
+                ? 'bg-white hover:bg-[#F4EEE7] text-[#222220] border border-[#E6DDD3] cursor-pointer'
+                : 'text-[#C1B7AC] cursor-not-allowed'
             }`}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <span className="px-2 font-mono text-sm font-extrabold text-[#0F2942] select-none min-w-[3rem] text-center">
+          <span className="px-2 font-mono text-sm font-bold text-[#222220] select-none min-w-[3rem] text-center tabular-nums">
             {navPosition}/{navigableSections.length}
           </span>
 
@@ -1220,8 +1220,8 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             title="Mục có tài liệu tiếp theo"
             className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
               canGoNext
-                ? 'bg-[#0B2228] hover:bg-[#163A5C] text-white cursor-pointer'
-                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                ? 'bg-[#222220] hover:bg-[#3A3733] text-white cursor-pointer'
+                : 'bg-[#EDE4DA] text-[#C1B7AC] cursor-not-allowed'
             }`}
           >
             <ChevronRight className="w-4 h-4" />
@@ -1231,21 +1231,21 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
 
       {/* ADMIN-ONLY Section Edit / Add / Delete Modal */}
       {isAdmin && adminModalOpen && (
-        <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 shadow-[6px_6px_0px_#071E12] space-y-5">
+        <div className="fixed inset-0 z-[120] bg-[#222220]/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] p-6 shadow-[0_24px_60px_rgba(34,34,32,0.22)] space-y-5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#D9480F]">
+                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C24E0E]">
                   Quản trị học liệu (Admin)
                 </div>
-                <h3 className="text-lg font-extrabold text-[#0F2942]">
+                <h3 className="text-lg font-extrabold text-[#222220]">
                   {currentSection.label} — Bài {lesson.num}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setAdminModalOpen(false)}
-                className="p-2 rounded-xl bg-white border-2 border-[#071E12] cursor-pointer"
+                className="p-2 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#DDD4C9] text-[#6E665E] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1253,12 +1253,12 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
 
             {/* Existing Items: Edit or Delete */}
             <div className="space-y-3">
-              <div className="text-xs font-extrabold text-[#0F2942]">
+              <div className="text-xs font-bold text-[#222220]">
                 Danh sách hiện có ({activeStageItems.length})
               </div>
 
               {activeStageItems.length === 0 ? (
-                <div className="rounded-xl bg-white border border-dashed border-[#071E12]/30 p-4 text-center text-xs text-[#3E4C59]">
+                <div className="rounded-2xl bg-white border border-dashed border-[#DDD4C9] p-4 text-center text-xs text-[#6E665E]">
                   Chưa có học liệu hay link nào trong mục này.
                 </div>
               ) : (
@@ -1273,11 +1273,11 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   return (
                     <div
                       key={id}
-                      className="rounded-2xl bg-white border-2 border-[#071E12] p-3.5 space-y-2.5"
+                      className="rounded-2xl bg-white border border-[#E6DDD3] p-3.5 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${badge.badge}`}
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${badge.badge}`}
                         >
                           {entry.kind === 'exercise' ? `BÀI TẬP · ${badge.iconText}` : badge.iconText}
                         </span>
@@ -1289,7 +1289,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                                 const rm = onEnsureRoomOpen(lesson.id, 5, selectedRoomTeacherId);
                                 onActivateGame(rm.id, id);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-[#355A34] hover:bg-[#2A4929] text-white text-[11px] font-semibold cursor-pointer"
                             >
                               Ưu tiên đầu
                             </button>
@@ -1304,7 +1304,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                                   onDeleteExercise(id, entry.data.roomId);
                                 }
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-extrabold cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[#B91C1C] border border-rose-200 text-[11px] font-semibold cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Xóa</span>
@@ -1325,7 +1325,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                               }))
                             }
                             placeholder="Tiêu đề..."
-                            className="sm:col-span-5 px-2.5 py-1.5 rounded-xl border border-[#071E12] text-xs font-bold"
+                            className="sm:col-span-5 px-2.5 py-1.5 rounded-xl border border-[#DDD4C9] text-xs font-medium text-[#222220] outline-none focus:border-[#C24E0E]"
                           />
                           <input
                             type="text"
@@ -1337,7 +1337,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                               }))
                             }
                             placeholder="https://... hoặc /file.html"
-                            className="sm:col-span-5 px-2.5 py-1.5 rounded-xl border border-[#071E12] text-xs font-mono"
+                            className="sm:col-span-5 px-2.5 py-1.5 rounded-xl border border-[#DDD4C9] text-xs font-mono text-[#222220] outline-none focus:border-[#C24E0E]"
                           />
                           <button
                             type="button"
@@ -1356,14 +1356,14 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                                 });
                               }
                             }}
-                            className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0F2942] hover:bg-[#163A5C] text-white text-xs font-extrabold cursor-pointer"
+                            className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#222220] hover:bg-[#3A3733] text-white text-xs font-semibold cursor-pointer"
                           >
                             <Save className="w-3.5 h-3.5" />
                             <span>Lưu</span>
                           </button>
                         </div>
                       ) : (
-                        <div className="text-xs font-bold text-[#3E4C59]">
+                        <div className="text-xs font-medium text-[#6E665E]">
                           {entry.data.title} (Mặc định hệ thống)
                         </div>
                       )}
@@ -1374,10 +1374,10 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
             </div>
 
             {/* Add New Link / File / Exercise */}
-            <div className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-3">
+            <div className="rounded-2xl bg-white border border-[#E6DDD3] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-[#0F2942] flex items-center gap-1.5">
-                  <Plus className="w-4 h-4 text-[#FF6B00]" />
+                <div className="text-xs font-bold text-[#222220] flex items-center gap-1.5">
+                  <Plus className="w-4 h-4 text-[#C24E0E]" />
                   <span>Bổ sung học liệu / Link mới</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1393,9 +1393,9 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                           );
                           onAddBuiltinQuizExercise(rm.id, lesson);
                         }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FFD233] border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] border border-[#F3A85B]/45 text-[#9A3C09] text-xs font-semibold cursor-pointer"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-[#D9480F]" />
+                        <Sparkles className="w-3.5 h-3.5" />
                         <span>Thêm Trắc nghiệm mẫu</span>
                       </button>
                       <button
@@ -1409,7 +1409,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                           setAdminModalOpen(false);
                           onAddExercise(rm.id);
                         }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FF6B00] text-white border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
                       >
                         <FilePlus className="w-3.5 h-3.5" />
                         <span>Tải tệp / Tạo bài tập</span>
@@ -1426,7 +1426,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                           currentSection.kind === 'homework' ? 'homework' : 'lecture'
                         );
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF6B00] text-white border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Tải tệp từ máy / Thêm chi tiết</span>
@@ -1470,7 +1470,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   value={quickTitle}
                   onChange={(e) => setQuickTitle(e.target.value)}
                   placeholder="Tiêu đề link..."
-                  className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#071E12] text-xs outline-none"
+                  className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
                 />
                 <input
                   type="text"
@@ -1478,19 +1478,19 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   value={quickUrl}
                   onChange={(e) => setQuickUrl(e.target.value)}
                   placeholder="https://... hoặc /tenfile.html"
-                  className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono outline-none"
+                  className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs font-mono outline-none focus:border-[#C24E0E]"
                 />
                 <select
                   value={quickMode}
                   onChange={(e) => setQuickMode(e.target.value as 'game_embed' | 'game_newtab')}
-                  className="sm:col-span-2 px-2 py-2 rounded-xl border border-[#071E12] text-xs font-bold outline-none"
+                  className="sm:col-span-2 px-2 py-2 rounded-xl border border-[#DDD4C9] text-xs font-semibold outline-none focus:border-[#C24E0E]"
                 >
                   <option value="game_embed">Nhúng trực tiếp</option>
                   <option value="game_newtab">Mở tab mới</option>
                 </select>
                 <button
                   type="submit"
-                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-[#0F2942] hover:bg-[#163A5C] text-white text-xs font-extrabold cursor-pointer"
+                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-[#222220] hover:bg-[#3A3733] text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Thêm</span>
@@ -1500,9 +1500,9 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
 
             {/* Homework Metadata Editor (ONLY shown inside Admin modal when in homework) */}
             {currentSection.kind === 'homework' && (
-              <div className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-2.5">
-                <div className="text-xs font-extrabold text-[#0F2942] flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-[#FF6B00]" />
+              <div className="rounded-2xl bg-white border border-[#E6DDD3] p-4 space-y-2.5">
+                <div className="text-xs font-bold text-[#222220] flex items-center gap-1.5">
+                  <Calendar className="w-4 h-4 text-[#C24E0E]" />
                   <span>Dặn dò & Hạn nộp BTVN</span>
                 </div>
                 <textarea
@@ -1510,14 +1510,14 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   value={hwNote}
                   onChange={(e) => setHwNote(e.target.value)}
                   placeholder="Nhập dặn dò BTVN..."
-                  className="w-full px-3 py-2 rounded-xl border border-[#071E12] bg-[#FFF8EB] text-xs outline-none"
+                  className="w-full px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs outline-none focus:border-[#C24E0E]"
                 />
                 <div className="flex items-center gap-2">
                   <input
                     type="date"
                     value={hwDueDate}
                     onChange={(e) => setHwDueDate(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-[#071E12] bg-[#FFF8EB] text-xs font-bold"
+                    className="px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs font-semibold outline-none focus:border-[#C24E0E]"
                   />
                   <button
                     type="button"
@@ -1528,7 +1528,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                         updatedAt: new Date().toISOString(),
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F2942] text-white text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>Lưu dặn dò</span>

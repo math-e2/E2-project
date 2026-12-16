@@ -129,13 +129,13 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
     if (selectedDate.getTime() > todayDate.getTime()) {
       return {
         label: 'Sắp diễn ra',
-        badgeClass: 'bg-[#FFD233] text-[#0C2332] border-[#071E12]',
+        badgeClass: 'bg-[#FCE9D6] text-[#9A3C09] border-[#F3A85B]/45',
       };
     }
     if (selectedDate.getTime() < todayDate.getTime()) {
       return {
         label: 'Đã kết thúc',
-        badgeClass: 'bg-slate-100 text-slate-500 border-slate-300',
+        badgeClass: 'bg-[#F4EEE7] text-[#6E665E] border-[#E6DDD3]',
       };
     }
     const range = parseTimeRangeToMinutes(slot.time);
@@ -144,18 +144,18 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
     if (currentMinutes >= start && currentMinutes <= end) {
       return {
         label: 'Đang học',
-        badgeClass: 'bg-emerald-300 text-[#071E12] border-[#071E12]',
+        badgeClass: 'bg-[#EEF3EB] text-[#355A34] border-[#355A34]/25',
       };
     }
     if (currentMinutes < start) {
       return {
         label: 'Sắp diễn ra',
-        badgeClass: 'bg-[#FFD233] text-[#0C2332] border-[#071E12]',
+        badgeClass: 'bg-[#FCE9D6] text-[#9A3C09] border-[#F3A85B]/45',
       };
     }
     return {
       label: 'Đã kết thúc',
-      badgeClass: 'bg-slate-100 text-slate-500 border-slate-300',
+      badgeClass: 'bg-[#F4EEE7] text-[#6E665E] border-[#E6DDD3]',
     };
   };
 
@@ -165,20 +165,20 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
   });
 
   return (
-    <section className="rounded-3xl border-2 border-[#071E12] overflow-hidden shadow-[5px_5px_0px_#071E12] grid grid-cols-1 lg:grid-cols-12">
+    <section className="rounded-3xl border border-[#E6DDD3] overflow-hidden shadow-[0_6px_24px_rgba(38,32,26,0.05)] grid grid-cols-1 lg:grid-cols-12">
       {/* Left Column: Day Schedule */}
-      <div className="lg:col-span-5 bg-[#F4F9FD] p-5 sm:p-7 flex flex-col justify-between gap-6 border-b-2 lg:border-b-0 lg:border-r-2 border-[#071E12] text-[#0C2332]">
+      <div className="lg:col-span-5 bg-[#F4EEE7] p-5 sm:p-7 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#E6DDD3] text-[#222220]">
         <div className="space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#D9480F]">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#C24E0E]">
                 <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span className="font-mono">{formattedClock} (GMT+7)</span>
+                <span className="font-mono tabular-nums">{formattedClock} (GMT+7)</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F2942] mt-1">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#222220] mt-1">
                 {isSelectedToday ? 'Lớp học hôm nay' : 'Lớp học theo ngày'}
               </h2>
-              <p className="text-xs font-semibold text-[#3E4C59] mt-0.5">
+              <p className="text-xs font-medium text-[#6E665E] mt-0.5">
                 {formatVietnameseDate(selectedDate)}
               </p>
             </div>
@@ -187,17 +187,17 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
               <button
                 type="button"
                 onClick={onEditSchedule}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FFD233] hover:bg-[#FFE066] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold text-[#0C2332] transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#FAF7F3] border border-[#DDD4C9] text-xs font-semibold text-[#222220] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <Pencil className="w-3.5 h-3.5" />
+                <Pencil className="w-3.5 h-3.5 text-[#C24E0E]" />
                 <span>Sửa lịch</span>
               </button>
             )}
           </div>
 
           {slots.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white/80 p-6 text-center text-xs sm:text-sm text-[#3E4C59]">
-              Không có ca học nào vào ngày <strong>{formatVietnameseDate(selectedDate)}</strong>.
+            <div className="rounded-2xl border border-dashed border-[#DDD4C9] bg-[#FAF7F3]/80 p-6 text-center text-xs sm:text-sm text-[#6E665E]">
+              Không có ca học nào vào ngày <strong className="text-[#222220]">{formatVietnameseDate(selectedDate)}</strong>.
             </div>
           ) : (
             <div className="space-y-3">
@@ -206,19 +206,19 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
                 return (
                   <div
                     key={`${selectedDate.getDay()}-${idx}`}
-                    className="bg-white rounded-2xl border-2 border-[#071E12] shadow-[3px_3px_0px_#071E12] px-4 py-3.5 flex items-center justify-between gap-3"
+                    className="bg-[#FAF7F3] rounded-2xl border border-[#E6DDD3] shadow-[0_2px_10px_rgba(38,32,26,0.03)] px-4 py-3.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <div className="font-mono text-sm font-extrabold text-[#0F2942]">
+                      <div className="font-mono text-sm font-bold text-[#222220] tabular-nums">
                         {slot.time}
                       </div>
-                      <div className="text-xs font-bold text-[#3E4C59] mt-0.5 truncate">
-                        Lớp: {slot.classes.join(', ')}
+                      <div className="text-xs font-medium text-[#6E665E] mt-0.5 truncate">
+                        Lớp: <span className="font-semibold text-[#222220]">{slot.classes.join(', ')}</span>
                       </div>
                     </div>
                     {status && (
                       <span
-                        className={`px-3 py-1 rounded-full border text-[11px] font-extrabold shrink-0 ${status.badgeClass}`}
+                        className={`px-3 py-1 rounded-full border text-[11px] font-semibold shrink-0 whitespace-nowrap ${status.badgeClass}`}
                       >
                         {status.label}
                       </span>
@@ -230,18 +230,18 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
           )}
         </div>
 
-        <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs">
-          <span className="font-medium text-[#3E4C59]">Tổng ca học trong ngày:</span>
-          <span className="font-extrabold text-[#0F2942]">{slots.length} ca</span>
+        <div className="pt-4 border-t border-[#E6DDD3] flex items-center justify-between text-xs">
+          <span className="font-medium text-[#6E665E]">Tổng ca học trong ngày:</span>
+          <span className="font-bold text-[#222220] tabular-nums">{slots.length} ca</span>
         </div>
       </div>
 
       {/* Right Column: Monthly Interactive Calendar */}
-      <div className="lg:col-span-7 bg-[#FFF8EB] p-5 sm:p-7 text-[#0C2332]">
+      <div className="lg:col-span-7 bg-[#FAF7F3] p-5 sm:p-7 text-[#222220]">
         <div className="flex items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#D9480F]" />
-            <h3 className="text-base sm:text-lg font-extrabold text-[#0F2942]">
+            <Calendar className="w-4 h-4 text-[#C24E0E]" />
+            <h3 className="text-base sm:text-lg font-extrabold text-[#222220]">
               Tháng {viewMonth + 1}, {viewYear}
             </h3>
           </div>
@@ -250,7 +250,7 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
             <button
               type="button"
               onClick={handleJumpToday}
-              className="px-3 py-1.5 rounded-lg bg-[#E6F2FA] hover:bg-[#FFD233] text-[#0F2942] text-xs font-extrabold transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] text-[#9A3C09] text-xs font-semibold transition-colors cursor-pointer"
             >
               Hôm nay
             </button>
@@ -258,7 +258,7 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
               type="button"
               onClick={handlePrevMonth}
               aria-label="Tháng trước"
-              className="w-8 h-8 rounded-lg bg-white hover:bg-[#E6F2FA] border border-slate-200 flex items-center justify-center text-[#0F2942] cursor-pointer"
+              className="w-8 h-8 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#E6DDD3] flex items-center justify-center text-[#222220] transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -266,7 +266,7 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
               type="button"
               onClick={handleNextMonth}
               aria-label="Tháng sau"
-              className="w-8 h-8 rounded-lg bg-white hover:bg-[#E6F2FA] border border-slate-200 flex items-center justify-center text-[#0F2942] cursor-pointer"
+              className="w-8 h-8 rounded-xl bg-white hover:bg-[#F4EEE7] border border-[#E6DDD3] flex items-center justify-center text-[#222220] transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -276,7 +276,7 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
         {/* Weekday Headers */}
         <div className="grid grid-cols-7 text-center mb-2">
           {WEEKDAY_HEADERS.map((label) => (
-            <div key={label} className="text-xs font-bold text-[#3E4C59] py-1">
+            <div key={label} className="text-xs font-semibold text-[#9A9086] py-1">
               {label}
             </div>
           ))}
@@ -302,21 +302,23 @@ export const WeeklyCalendar: React.FC<WeeklyCalendarProps> = ({
                 }}
                 className={`mx-auto w-11 sm:w-14 h-12 sm:h-13 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-[#0B2228] text-white border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12]'
+                    ? 'bg-[#222220] text-white shadow-[0_6px_16px_rgba(34,34,32,0.18)]'
                     : inCurrentMonth
-                    ? `text-[#0C2332] hover:bg-white ${
-                        isToday ? 'ring-2 ring-[#FF6B00]/50 bg-white/70' : ''
+                    ? `text-[#222220] hover:bg-white ${
+                        isToday ? 'ring-2 ring-[#C24E0E]/45 bg-[#FCE9D6]/50' : ''
                       }`
-                    : 'text-slate-400 hover:bg-white/60'
+                    : 'text-[#C1B7AC] hover:bg-white/60'
                 }`}
               >
-                <span className="text-sm font-extrabold leading-none">{date.getDate()}</span>
+                <span className="text-sm font-bold leading-none tabular-nums">{date.getDate()}</span>
                 <span
                   className={`mt-1.5 w-1.5 h-1.5 rounded-full ${
                     hasClass
-                      ? isSelected || inCurrentMonth
-                        ? 'bg-[#FF5722]'
-                        : 'bg-[#FF5722]/40'
+                      ? isSelected
+                        ? 'bg-[#F3A85B]'
+                        : inCurrentMonth
+                        ? 'bg-[#C24E0E]'
+                        : 'bg-[#C24E0E]/35'
                       : 'opacity-0'
                   }`}
                 />
