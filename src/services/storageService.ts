@@ -661,6 +661,7 @@ export interface RealtimePayload {
     | 'teacher_focus_student'
     | 'room_economy_mode'
     | 'room_status_changed'
+    | 'data_sync'
     | 'webrtc_signal';
   roomId?: string;
   senderId?: string;
@@ -971,6 +972,54 @@ class SparkleRealtimeService {
     }
   }
 
+  private lastContentSyncAt = 0;
+
+  async syncCurriculumContentFromSupabase(
+    force = false
+  ): Promise<{ materials?: MaterialItem[]; exercises?: ExerciseItem[] } | null> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+    if (!force && this.lastContentSyncAt && Date.now() - this.lastContentSyncAt < 8000) {
+      return null;
+    }
+    const client = this.getSupabaseClient();
+    if (!client) return null;
+
+    this.lastContentSyncAt = Date.now();
+    try {
+      const [matsRes, exRes] = await Promise.all([
+        client
+          .from('lesson_materials')
+          .select(
+            'id, lesson_id, material_type, file_name, file_type, file_url, storage_path, created_at, updated_at'
+          ),
+        client
+          .from('exercises')
+          .select(
+            'id, room_id, exercise_title, exercise_url, exercise_type, answer_key, max_score, created_at'
+          ),
+      ]);
+
+      const result: { materials?: MaterialItem[]; exercises?: ExerciseItem[] } = {};
+      if (!matsRes.error && Array.isArray(matsRes.data)) {
+        result.materials = matsRes.data.map((m) => mapMaterialRow(m as DbRecord));
+      }
+      if (!exRes.error && Array.isArray(exRes.data)) {
+        result.exercises = exRes.data.map((ex) => mapExerciseRow(ex as DbRecord));
+      }
+      if (result.materials || result.exercises) {
+        dailyBandwidthGuard.recordTraffic(
+          'db',
+          dailyBandwidthGuard.estimatePayloadBytes(result, false),
+          true
+        );
+        return result;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   async syncSingleRoomData(
     roomId: string
   ): Promise<{ participants: Participant[]; submissions: Submission[] } | null> {
@@ -1116,9 +1165,11 @@ class SparkleRealtimeService {
   // =========================================================================
   async upsertMaterial(material: MaterialItem): Promise<{ error?: string }> {
     const client = this.getSupabaseClient();
-    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) return {};
+    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { error: 'Thiết bị đang ngoại tuyến hoặc chưa kết nối Supabase.' };
+    }
     try {
-      const { error } = await client.from('lesson_materials').upsert(
+      let { error } = await client.from('lesson_materials').upsert(
         {
           id: material.id,
           lesson_id: material.lessonId,
@@ -1131,6 +1182,22 @@ class SparkleRealtimeService {
         },
         { onConflict: 'id' }
       );
+      if (error) {
+        // Fallback retry without updated_at in case remote table schema omits it
+        const retry = await client.from('lesson_materials').upsert(
+          {
+            id: material.id,
+            lesson_id: material.lessonId,
+            material_type: material.materialType === 'homework' ? 'homework' : 'lecture',
+            file_name: material.title,
+            file_type: material.format || 'html',
+            file_url: material.url || null,
+            storage_path: material.blobKey || null,
+          },
+          { onConflict: 'id' }
+        );
+        error = retry.error;
+      }
       if (error) return { error: error.message };
       this.broadcastAdminEvent('DATA_SYNC', {
         action: 'upsert',
@@ -1146,7 +1213,9 @@ class SparkleRealtimeService {
 
   async deleteMaterialFromSupabase(id: string): Promise<{ error?: string }> {
     const client = this.getSupabaseClient();
-    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) return {};
+    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { error: 'Thiết bị đang ngoại tuyến hoặc chưa kết nối Supabase.' };
+    }
     try {
       const { error } = await client.from('lesson_materials').delete().eq('id', id);
       if (error) return { error: error.message };
@@ -1198,12 +1267,15 @@ class SparkleRealtimeService {
 
   async upsertExercise(exercise: ExerciseItem, toFront = false): Promise<{ error?: string }> {
     const client = this.getSupabaseClient();
-    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) return {};
+    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { error: 'Thiết bị đang ngoại tuyến hoặc chưa kết nối Supabase.' };
+    }
+    const baseRoomId = extractBaseRoomKey(exercise.roomId);
     try {
-      const { error } = await client.from('exercises').upsert(
+      let { error } = await client.from('exercises').upsert(
         {
           id: exercise.id,
-          room_id: extractBaseRoomKey(exercise.roomId),
+          room_id: baseRoomId,
           exercise_title: exercise.title,
           exercise_url: exercise.url || null,
           exercise_type: exercise.format || 'html',
@@ -1213,12 +1285,29 @@ class SparkleRealtimeService {
         },
         { onConflict: 'id' }
       );
+      if (error && exercise.roomId && exercise.roomId !== baseRoomId) {
+        const retry = await client.from('exercises').upsert(
+          {
+            id: exercise.id,
+            room_id: exercise.roomId,
+            exercise_title: exercise.title,
+            exercise_url: exercise.url || null,
+            exercise_type: exercise.format || 'html',
+            answer_key: exercise.answerKey || null,
+            max_score: exercise.maxScore || 10,
+            created_at: exercise.updatedAt || new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        );
+        error = retry.error;
+      }
       if (error) return { error: error.message };
+      const normalizedItem: ExerciseItem = { ...exercise, roomId: baseRoomId };
       this.broadcastAdminEvent('DATA_SYNC', {
         action: 'upsert',
         table: 'exercises',
-        roomId: exercise.roomId,
-        item: exercise,
+        roomId: baseRoomId,
+        item: normalizedItem,
         toFront,
         ts: Date.now(),
       });
@@ -1230,7 +1319,9 @@ class SparkleRealtimeService {
 
   async deleteExerciseFromSupabase(id: string, roomId: string): Promise<{ error?: string }> {
     const client = this.getSupabaseClient();
-    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) return {};
+    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { error: 'Thiết bị đang ngoại tuyến hoặc chưa kết nối Supabase.' };
+    }
     try {
       const { error } = await client.from('exercises').delete().eq('id', id);
       if (error) return { error: error.message };
@@ -2090,6 +2181,9 @@ class SparkleRealtimeService {
 
   broadcastAdminEvent(eventType: string, payload: Record<string, unknown>): void {
     const msg = { eventType, payload, ts: Date.now() };
+    if (eventType === 'DATA_SYNC') {
+      this.broadcast({ type: 'data_sync', payload });
+    }
     if (this.adminChannel) {
       this.adminChannel
         .send({ type: 'broadcast', event: 'sparkle_event', payload: msg })

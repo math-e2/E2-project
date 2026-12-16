@@ -268,8 +268,88 @@ export default function App() {
     (eventType: string, payload: Record<string, unknown>) => void
   >(() => {});
 
+  const applyDataSyncPayload = useCallback(
+    (payload: Record<string, unknown>) => {
+      const table = String(payload?.table || '');
+      const action = String(payload?.action || '');
+      if (table === 'lesson_materials') {
+        if (action === 'delete' && payload?.id) {
+          const delId = String(payload.id);
+          updateAppState(
+            (prev) => ({
+              ...prev,
+              materials: prev.materials.filter((m) => m.id !== delId),
+            }),
+            false
+          );
+        } else if (action === 'upsert' && payload?.item && typeof payload.item === 'object') {
+          const item = payload.item as MaterialItem;
+          if (!item.id) return;
+          updateAppState((prev) => {
+            const exists = prev.materials.some((m) => m.id === item.id);
+            return {
+              ...prev,
+              materials: exists
+                ? prev.materials.map((m) => (m.id === item.id ? item : m))
+                : [item, ...prev.materials],
+            };
+          }, false);
+        }
+      } else if (table === 'exercises') {
+        if (action === 'delete' && payload?.id) {
+          const delId = String(payload.id);
+          updateAppState(
+            (prev) => ({
+              ...prev,
+              exercises: prev.exercises.filter((e) => e.id !== delId),
+            }),
+            false
+          );
+        } else if (action === 'upsert' && payload?.item && typeof payload.item === 'object') {
+          const item = payload.item as ExerciseItem;
+          if (!item.id) return;
+          const toFront = Boolean(payload.toFront);
+          updateAppState((prev) => {
+            const exists = prev.exercises.some((e) => e.id === item.id);
+            if (toFront) {
+              return {
+                ...prev,
+                exercises: [item, ...prev.exercises.filter((e) => e.id !== item.id)],
+              };
+            }
+            return {
+              ...prev,
+              exercises: exists
+                ? prev.exercises.map((e) => (e.id === item.id ? item : e))
+                : [...prev.exercises, item],
+            };
+          }, false);
+        }
+      } else if (table === 'homework_meta' && payload?.lessonId && payload?.meta) {
+        const lid = String(payload.lessonId);
+        const meta = payload.meta as HomeworkMeta;
+        updateAppState(
+          (prev) => ({
+            ...prev,
+            homeworkMeta: {
+              ...prev.homeworkMeta,
+              [lid]: meta,
+            },
+          }),
+          false
+        );
+      }
+    },
+    [updateAppState]
+  );
+
   const handleLiveStudentBroadcast = useCallback(
     (eventType: string, payload: Record<string, unknown>) => {
+      if (eventType === 'DATA_SYNC') {
+        applyDataSyncPayload(payload);
+        return;
+      }
+
       if (eventType === 'PARTICIPANT_JOINED' && payload?.participant) {
         upsertIncomingParticipant(payload.participant as Participant);
         return;
@@ -430,7 +510,7 @@ export default function App() {
         );
       }
     },
-    [updateAppState, upsertIncomingParticipant]
+    [applyDataSyncPayload, updateAppState, upsertIncomingParticipant]
   );
 
   handleLiveStudentBroadcastRef.current = handleLiveStudentBroadcast;
@@ -475,6 +555,8 @@ export default function App() {
             };
           }, false);
         }
+      } else if (event.type === 'data_sync' && event.payload) {
+        applyDataSyncPayload(event.payload as Record<string, unknown>);
       } else if (event.type === 'student_live_progress' && event.payload) {
         handleLiveStudentBroadcast(
           'STUDENT_LIVE_PROGRESS',
@@ -536,7 +618,7 @@ export default function App() {
       }
     });
     return unsub;
-  }, [handleLiveStudentBroadcast, updateAppState, upsertIncomingParticipant]);
+  }, [applyDataSyncPayload, handleLiveStudentBroadcast, updateAppState, upsertIncomingParticipant]);
 
   // Supabase Session Restore, Full Sync & Global Admin Realtime
   useEffect(() => {
@@ -691,6 +773,56 @@ export default function App() {
     };
   }, [studentRoomCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Lightweight curriculum sync (lesson_materials + exercises) so teachers always see Admin edits
+  const syncCurriculumContent = useCallback(
+    async (force = false) => {
+      if (isStudentModeRef.current) return;
+      const fresh = await realtimeService.syncCurriculumContentFromSupabase(force);
+      if (!fresh) return;
+      updateAppState(
+        (prev) => ({
+          ...prev,
+          materials: fresh.materials ?? prev.materials,
+          exercises: fresh.exercises ?? prev.exercises,
+        }),
+        false
+      );
+    },
+    [updateAppState]
+  );
+
+  // Sync latest Admin materials/exercises when opening a lesson, returning to the tab, or periodically
+  useEffect(() => {
+    if (studentRoomCode !== null) return;
+    if (activeLessonId) {
+      void syncCurriculumContent(false);
+    }
+  }, [activeLessonId, studentRoomCode, syncCurriculumContent]);
+
+  useEffect(() => {
+    if (studentRoomCode !== null) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncCurriculumContent(false);
+      }
+    };
+    const onFocus = () => {
+      void syncCurriculumContent(false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncCurriculumContent(false);
+      }
+    }, 35_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(intervalId);
+    };
+  }, [studentRoomCode, syncCurriculumContent]);
+
   const syncRoomParticipantsFromServer = useCallback(
     (roomId: string) => {
       void realtimeService.syncSingleRoomData(roomId).then((res) => {
@@ -839,7 +971,7 @@ export default function App() {
       ...prev,
       materials: [newMat, ...prev.materials],
     }));
-    void realtimeService.upsertMaterial(newMat);
+    const syncRes = await realtimeService.upsertMaterial(newMat);
     void realtimeService.logActivity(
       currentAccount.id,
       currentAccount.name,
@@ -849,7 +981,14 @@ export default function App() {
       newMat.id,
       { lessonId: payload.lessonId, title: newMat.title }
     );
-    addToast(`Đã lưu học liệu "${newMat.title}"`, 'success');
+    if (syncRes.error) {
+      addToast(
+        `Đã lưu trên máy nhưng chưa đồng bộ được lên máy chủ (${syncRes.error}). Hãy kiểm tra đăng nhập Admin Supabase!`,
+        'error'
+      );
+    } else {
+      addToast(`Đã lưu & đồng bộ học liệu "${newMat.title}" cho tất cả giáo viên!`, 'success');
+    }
   };
 
   const handleAddQuickGameLink = (
@@ -877,7 +1016,11 @@ export default function App() {
         ...prev,
         exercises: [newEx, ...prev.exercises],
       }));
-      void realtimeService.upsertExercise(newEx, true);
+      void realtimeService.upsertExercise(newEx, true).then((res) => {
+        if (res.error) {
+          addToast(`Lưu trên máy OK nhưng lỗi đồng bộ máy chủ: ${res.error}`, 'error');
+        }
+      });
       addToast(`Đã lưu trò chơi "${title}" vào Game Room`, 'success');
       return;
     }
@@ -900,7 +1043,11 @@ export default function App() {
       ...prev,
       materials: [newMat, ...prev.materials],
     }));
-    void realtimeService.upsertMaterial(newMat);
+    void realtimeService.upsertMaterial(newMat).then((res) => {
+      if (res.error) {
+        addToast(`Lưu trên máy OK nhưng lỗi đồng bộ máy chủ: ${res.error}`, 'error');
+      }
+    });
     addToast(`Đã thêm trò chơi "${title}"`, 'success');
   };
 
@@ -926,27 +1073,30 @@ export default function App() {
       ...prev,
       exercises: [newEx, ...prev.exercises],
     }));
-    void realtimeService.upsertExercise(newEx, true);
+    void realtimeService.upsertExercise(newEx, true).then((res) => {
+      if (res.error) {
+        addToast(`Lưu trên máy OK nhưng lỗi đồng bộ máy chủ: ${res.error}`, 'error');
+      }
+    });
     realtimeService.sendRoomCtrlBroadcast(room.id, 'DATA_SYNC_EXERCISES', { roomId: room.id });
     addToast(`Đã thêm game "${title}" vào phòng!`, 'success');
   };
 
   const handleActivateGame = (roomId: string, exerciseId: string) => {
-    let activated: ExerciseItem | null = null;
-    updateAppState((prev) => {
-      const target = prev.exercises.find((e) => e.id === exerciseId);
-      if (!target) return prev;
-      activated = { ...target, updatedAt: new Date().toISOString() };
-      return {
-        ...prev,
-        exercises: [activated, ...prev.exercises.filter((e) => e.id !== exerciseId)],
-      };
+    const target = appState.exercises.find((e) => e.id === exerciseId);
+    if (!target) return;
+    const activated: ExerciseItem = { ...target, updatedAt: new Date().toISOString() };
+    updateAppState((prev) => ({
+      ...prev,
+      exercises: [activated, ...prev.exercises.filter((e) => e.id !== exerciseId)],
+    }));
+    void realtimeService.upsertExercise(activated, true).then((res) => {
+      if (res.error) {
+        addToast(`Lỗi đồng bộ máy chủ: ${res.error}`, 'error');
+      }
     });
-    if (activated) {
-      void realtimeService.upsertExercise(activated, true);
-      realtimeService.sendRoomCtrlBroadcast(roomId, 'DATA_SYNC_EXERCISES', { roomId });
-      addToast('Đã phát trò chơi cho học sinh!', 'success');
-    }
+    realtimeService.sendRoomCtrlBroadcast(roomId, 'DATA_SYNC_EXERCISES', { roomId });
+    addToast('Đã phát trò chơi cho học sinh!', 'success');
   };
 
   const handleDeleteExercise = (exerciseId: string, roomId: string) => {
@@ -954,38 +1104,76 @@ export default function App() {
       ...prev,
       exercises: prev.exercises.filter((e) => e.id !== exerciseId),
     }));
-    void realtimeService.deleteExerciseFromSupabase(exerciseId, roomId);
+    void realtimeService.deleteExerciseFromSupabase(exerciseId, roomId).then((res) => {
+      if (res.error) {
+        addToast(`Đã xóa trên máy nhưng lỗi đồng bộ máy chủ: ${res.error}`, 'error');
+      }
+    });
     addToast('Đã xóa bài tập / trò chơi khỏi phòng.', 'info');
   };
 
   const handleUpdateExercise = (updated: ExerciseItem) => {
+    const normalizedUrl = updated.url ? normalizeMaterialInputUrl(updated.url) : '';
+    const keepSpecialFormat =
+      updated.format === 'quiz' ||
+      updated.format === 'game_embed' ||
+      updated.format === 'game_newtab';
+    const nextFormat = keepSpecialFormat
+      ? updated.format
+      : detectMaterialFormat(normalizedUrl || updated.title);
     const nextEx: ExerciseItem = {
       ...updated,
-      url: updated.url ? normalizeMaterialInputUrl(updated.url) : '',
+      roomId: extractBaseRoomKey(updated.roomId),
+      url: normalizedUrl,
+      format: nextFormat,
       updatedAt: new Date().toISOString(),
     };
     updateAppState((prev) => ({
       ...prev,
       exercises: prev.exercises.map((e) => (e.id === nextEx.id ? nextEx : e)),
     }));
-    void realtimeService.upsertExercise(nextEx);
+    void realtimeService.upsertExercise(nextEx).then((res) => {
+      if (res.error) {
+        addToast(
+          `Đã sửa trên máy nhưng chưa đồng bộ lên máy chủ (${res.error}). Hãy kiểm tra đăng nhập Admin!`,
+          'error'
+        );
+      } else {
+        addToast(`Đã cập nhật & đồng bộ "${nextEx.title}" cho giáo viên!`, 'success');
+      }
+    });
     realtimeService.sendRoomCtrlBroadcast(nextEx.roomId, 'DATA_SYNC_EXERCISES', {
       roomId: nextEx.roomId,
     });
-    addToast(`Đã cập nhật "${nextEx.title}"!`, 'success');
   };
 
   const handleUpdateMaterial = (updated: MaterialItem) => {
+    const normalizedUrl = updated.url ? normalizeMaterialInputUrl(updated.url) : '';
+    const keepSpecialFormat =
+      updated.format === 'game_embed' || updated.format === 'game_newtab';
+    const nextFormat = keepSpecialFormat
+      ? updated.format
+      : detectMaterialFormat(normalizedUrl || updated.title);
     const nextMat: MaterialItem = {
       ...updated,
-      url: updated.url ? normalizeMaterialInputUrl(updated.url) : '',
+      url: normalizedUrl,
+      format: nextFormat,
       updatedAt: new Date().toISOString(),
     };
     updateAppState((prev) => ({
       ...prev,
       materials: prev.materials.map((m) => (m.id === nextMat.id ? nextMat : m)),
     }));
-    void realtimeService.upsertMaterial(nextMat);
+    void realtimeService.upsertMaterial(nextMat).then((res) => {
+      if (res.error) {
+        addToast(
+          `Đã sửa trên máy nhưng chưa đồng bộ lên máy chủ (${res.error}). Hãy kiểm tra đăng nhập Admin!`,
+          'error'
+        );
+      } else {
+        addToast(`Đã cập nhật & đồng bộ học liệu "${nextMat.title}" cho giáo viên!`, 'success');
+      }
+    });
     void realtimeService.logActivity(
       currentAccount.id,
       currentAccount.name,
@@ -995,7 +1183,6 @@ export default function App() {
       nextMat.id,
       { title: nextMat.title }
     );
-    addToast(`Đã cập nhật học liệu "${nextMat.title}"!`, 'success');
   };
 
   const handleDownloadMaterial = async (mat: MaterialItem) => {
@@ -1029,7 +1216,11 @@ export default function App() {
       ...prev,
       materials: prev.materials.filter((m) => m.id !== matId),
     }));
-    void realtimeService.deleteMaterialFromSupabase(matId);
+    void realtimeService.deleteMaterialFromSupabase(matId).then((res) => {
+      if (res.error) {
+        addToast(`Đã xóa trên máy nhưng lỗi đồng bộ máy chủ: ${res.error}`, 'error');
+      }
+    });
     void realtimeService.logActivity(
       currentAccount.id,
       currentAccount.name,
@@ -1049,6 +1240,13 @@ export default function App() {
         [lessonId]: meta,
       },
     }));
+    realtimeService.broadcastAdminEvent('DATA_SYNC', {
+      action: 'upsert',
+      table: 'homework_meta',
+      lessonId,
+      meta,
+      ts: Date.now(),
+    });
     addToast('Đã lưu dặn dò Bài tập về nhà!', 'success');
   };
 
@@ -1498,9 +1696,13 @@ export default function App() {
       ...prev,
       exercises: [...prev.exercises, newEx],
     }));
-    void realtimeService.upsertExercise(newEx);
+    const syncRes = await realtimeService.upsertExercise(newEx);
     realtimeService.sendRoomCtrlBroadcast(roomId, 'DATA_SYNC_EXERCISES', { roomId });
-    addToast(`Đã thêm bài tập "${newEx.title}"`, 'success');
+    if (syncRes.error) {
+      addToast(`Đã thêm bài tập trên máy nhưng lỗi đồng bộ máy chủ: ${syncRes.error}`, 'error');
+    } else {
+      addToast(`Đã thêm & đồng bộ bài tập "${newEx.title}"!`, 'success');
+    }
   };
 
   const handleAddBuiltinQuizExercise = (roomId: string, lesson: Lesson) => {
@@ -1522,7 +1724,11 @@ export default function App() {
       ...prev,
       exercises: [...prev.exercises, newEx],
     }));
-    void realtimeService.upsertExercise(newEx);
+    void realtimeService.upsertExercise(newEx).then((res) => {
+      if (res.error) {
+        addToast(`Lỗi đồng bộ bộ câu hỏi lên máy chủ: ${res.error}`, 'error');
+      }
+    });
     realtimeService.sendRoomCtrlBroadcast(roomId, 'DATA_SYNC_EXERCISES', { roomId });
     addToast('Đã thêm bộ câu hỏi Toán 6 vào phòng!', 'success');
   };
@@ -1813,6 +2019,7 @@ export default function App() {
     if (chosen && chosen.role !== 'admin' && activeTab === 'library') {
       setActiveTab('overview');
     }
+    void syncCurriculumContent(true);
     addToast(`Đã chuyển sang tài khoản ${chosen?.name || accountId}`, 'success');
   };
 
@@ -1982,6 +2189,10 @@ export default function App() {
             onAttachRoomRealtime={handleAttachRoomRealtime}
             onDetachRoomRealtime={handleDetachRoomRealtime}
             onRequestSyncStudents={handleRequestSyncStudents}
+            onRefreshContent={async () => {
+              await syncCurriculumContent(true);
+              addToast('Đã cập nhật nội dung bài học mới nhất!', 'success');
+            }}
             onToast={addToast}
           />
         ) : activeTab === 'overview' ? (

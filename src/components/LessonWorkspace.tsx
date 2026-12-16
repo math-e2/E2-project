@@ -16,6 +16,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Save,
   Sparkles,
   Trash2,
@@ -98,6 +99,7 @@ interface LessonWorkspaceProps {
   onAttachRoomRealtime?: (roomId: string) => void;
   onDetachRoomRealtime?: () => void;
   onRequestSyncStudents?: (roomId: string) => void;
+  onRefreshContent?: () => Promise<void> | void;
   onToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -139,6 +141,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   onAttachRoomRealtime,
   onDetachRoomRealtime,
   onRequestSyncStudents,
+  onRefreshContent,
   onToast,
 }) => {
   const [activeSectionKey, setActiveSectionKey] = useState<string>('lesson_title_stage');
@@ -977,6 +980,18 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                   </button>
                 )}
 
+                {onRefreshContent && (
+                  <button
+                    type="button"
+                    onClick={() => void onRefreshContent()}
+                    title="Cập nhật nội dung mới nhất từ Admin"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#FF6B00]" />
+                    <span className="hidden sm:inline">Cập nhật</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleToggleFullscreen}
@@ -1113,6 +1128,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 } bg-white overflow-y-auto`}
               >
                 <iframe
+                  key={`${activeStageItem.data.id}-${activeStageItem.data.updatedAt || ''}-doc`}
                   srcDoc={resolvedHtmlContent}
                   title={activeStageItem.data.title}
                   scrolling="yes"
@@ -1130,6 +1146,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 } bg-white flex items-center justify-center p-4 overflow-auto`}
               >
                 <img
+                  key={`${activeStageItem.data.id}-${activeStageItem.data.updatedAt || ''}-${resolvedStageUrl}`}
                   src={resolvedStageUrl}
                   alt={activeStageItem.data.title}
                   className="max-w-full max-h-full object-contain rounded-xl"
@@ -1144,6 +1161,7 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
                 } bg-white overflow-y-auto`}
               >
                 <iframe
+                  key={`${activeStageItem.data.id}-${activeStageItem.data.updatedAt || ''}-${resolvedStageUrl}`}
                   src={resolvedStageUrl}
                   title={activeStageItem.data.title}
                   allow="fullscreen; autoplay"
