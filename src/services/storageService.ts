@@ -147,6 +147,74 @@ END $$;`;
 export const GAME_ROOM_SQL_PATCH = `ALTER TABLE public.practice_rooms DROP CONSTRAINT IF EXISTS practice_rooms_room_number_check;
 ALTER TABLE public.practice_rooms ADD CONSTRAINT practice_rooms_room_number_check CHECK (room_number BETWEEN 1 AND 5);`;
 
+export const SUPABASE_PROFILES_SYNC_SQL = `-- ĐỒNG BỘ TỰ ĐỘNG AUTH.USERS -> PUBLIC.PROFILES & QUYỀN ADMIN QUẢN LÝ GIÁO VIÊN
+CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_name text := COALESCE(
+    NULLIF(TRIM(NEW.raw_user_meta_data->>'full_name'), ''),
+    NULLIF(TRIM(NEW.raw_user_meta_data->>'display_title'), ''),
+    split_part(COALESCE(NEW.email, ''), '@', 1),
+    'Giáo viên'
+  );
+  v_username text := COALESCE(
+    NULLIF(TRIM(NEW.raw_user_meta_data->>'username'), ''),
+    split_part(COALESCE(NEW.email, ''), '@', 1)
+  );
+  v_initials text := UPPER(LEFT(REGEXP_REPLACE(v_name, '\\s+', '', 'g'), 2));
+BEGIN
+  INSERT INTO public.profiles (id, full_name, username, email, avatar_initials, status, created_at, updated_at)
+  VALUES (NEW.id, v_name, v_username, NEW.email, COALESCE(NULLIF(v_initials, ''), 'GV'), 'active', now(), now())
+  ON CONFLICT (id) DO UPDATE SET
+    full_name = EXCLUDED.full_name,
+    email = COALESCE(EXCLUDED.email, public.profiles.email),
+    updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created_sync_profile ON auth.users;
+CREATE TRIGGER on_auth_user_created_sync_profile
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_auth_user();
+
+-- Tự động khôi phục các tài khoản giáo viên đã tạo trước đó chưa có trong public.profiles
+INSERT INTO public.profiles (id, full_name, username, email, avatar_initials, status, created_at, updated_at)
+SELECT
+  u.id,
+  COALESCE(
+    NULLIF(TRIM(u.raw_user_meta_data->>'full_name'), ''),
+    NULLIF(TRIM(u.raw_user_meta_data->>'display_title'), ''),
+    split_part(COALESCE(u.email, ''), '@', 1),
+    'Giáo viên'
+  ),
+  split_part(COALESCE(u.email, ''), '@', 1),
+  u.email,
+  UPPER(LEFT(COALESCE(NULLIF(TRIM(u.raw_user_meta_data->>'full_name'), ''), u.email, 'GV'), 2)),
+  'active',
+  COALESCE(u.created_at, now()),
+  now()
+FROM auth.users u
+JOIN public.user_roles ur ON ur.user_id = u.id
+ON CONFLICT (id) DO NOTHING;
+
+-- Cho phép Admin trực tiếp thêm/cập nhật/xóa hồ sơ trong public.profiles
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'profiles' AND policyname = 'admin_manage_profiles'
+  ) THEN
+    CREATE POLICY admin_manage_profiles ON public.profiles
+      FOR ALL TO authenticated
+      USING (EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = auth.uid() AND role = 'admin'))
+      WITH CHECK (EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = auth.uid() AND role = 'admin'));
+  END IF;
+END $$;`;
+
 // =========================================================================
 // IndexedDB Blob Storage
 // =========================================================================
@@ -1750,17 +1818,26 @@ class SparkleRealtimeService {
       if (!session?.user) return null;
       const user = session.user;
       const [{ data: profile }, { data: roleRow }] = await Promise.all([
-        client.from('profiles').select('*').eq('id', user.id).single(),
-        client.from('user_roles').select('role').eq('user_id', user.id).single(),
+        client.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+        client.from('user_roles').select('role').eq('user_id', user.id).maybeSingle(),
       ]);
-      if (!profile || profile.status === 'locked' || !roleRow) {
+      const meta = (user.user_metadata || {}) as Record<string, unknown>;
+      const isLocked = profile?.status === 'locked' || meta.status === 'locked';
+      if (!roleRow || isLocked) {
         await client.auth.signOut().catch(() => {});
         return null;
       }
-      const fullName = String(profile.full_name || user.email || 'Giáo viên');
-      const initials = String(
-        profile.avatar_initials || fullName.slice(0, 2).toUpperCase()
-      );
+      const metaName =
+        (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+        (typeof meta.display_title === 'string' && meta.display_title.trim()) ||
+        '';
+      const fullName = String(profile?.full_name || metaName || user.email || 'Giáo viên').trim();
+      const words = fullName.split(/\s+/).filter(Boolean);
+      const fallbackInitials =
+        words.length >= 2
+          ? `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase()
+          : fullName.slice(0, 2).toUpperCase();
+      const initials = String(profile?.avatar_initials || fallbackInitials || 'GV');
       return {
         email: user.email,
         account: {
@@ -1768,7 +1845,7 @@ class SparkleRealtimeService {
           name: fullName,
           initials,
           role: roleRow.role === 'admin' ? 'admin' : 'teacher',
-          status: profile.status === 'locked' ? 'locked' : 'active',
+          status: 'active',
           email: user.email,
         },
       };
@@ -1875,12 +1952,96 @@ class SparkleRealtimeService {
     const client = this.getSupabaseClient();
     if (!client) return { rows: [], error: 'Chưa kết nối Supabase.' };
     try {
-      const { data, error } = await client
-        .from('teachers')
-        .select('*')
-        .order('created_at', { ascending: true });
-      if (error) return { rows: [], error: error.message };
-      return { rows: (data || []) as SupabaseTeacherRow[] };
+      const [profilesRes, rolesRes, teachersRes] = await Promise.all([
+        client
+          .from('profiles')
+          .select('id, full_name, username, email, avatar_initials, status, created_at')
+          .order('created_at', { ascending: true }),
+        client.from('user_roles').select('user_id, role'),
+        client.from('teachers').select('*').order('created_at', { ascending: true }),
+      ]);
+
+      const roleMap = new Map<string, 'admin' | 'teacher'>();
+      if (!rolesRes.error && Array.isArray(rolesRes.data)) {
+        rolesRes.data.forEach((r) => {
+          const rec = r as DbRecord;
+          const uid = String(rec.user_id || '');
+          if (uid) {
+            roleMap.set(uid, rec.role === 'admin' ? 'admin' : 'teacher');
+          }
+        });
+      }
+
+      const merged: SupabaseTeacherRow[] = [];
+      const seenUserIds = new Set<string>();
+      const seenEmails = new Set<string>();
+
+      if (!profilesRes.error && Array.isArray(profilesRes.data)) {
+        profilesRes.data.forEach((p) => {
+          const rec = p as DbRecord;
+          const uid = String(rec.id || '');
+          if (!uid) return;
+          const email = String(rec.email || '').trim();
+          const role = roleMap.get(uid) || 'teacher';
+          seenUserIds.add(uid);
+          if (email) seenEmails.add(email.toLowerCase());
+          merged.push({
+            id: uid,
+            user_id: uid,
+            full_name: String(rec.full_name || email || 'Giáo viên'),
+            username: rec.username ? String(rec.username) : undefined,
+            email,
+            role,
+            display_title: role === 'admin' ? 'Quản trị viên' : 'Giáo viên',
+            avatar_initials: rec.avatar_initials ? String(rec.avatar_initials) : undefined,
+            status: rec.status === 'locked' ? 'locked' : 'active',
+            created_at: rec.created_at ? String(rec.created_at) : undefined,
+            source: 'profiles',
+          });
+        });
+      }
+
+      if (!teachersRes.error && Array.isArray(teachersRes.data)) {
+        teachersRes.data.forEach((t) => {
+          const rec = t as DbRecord;
+          const rowId = String(rec.id || '');
+          const userId = String(rec.user_id || rowId);
+          const email = String(rec.email || '').trim();
+          const lowerEmail = email.toLowerCase();
+          if (seenUserIds.has(userId) || seenUserIds.has(rowId) || (lowerEmail && seenEmails.has(lowerEmail))) {
+            const existing = merged.find(
+              (m) =>
+                m.user_id === userId ||
+                m.id === rowId ||
+                (lowerEmail && m.email.toLowerCase() === lowerEmail)
+            );
+            if (existing) existing.source = 'both';
+            return;
+          }
+          const role =
+            roleMap.get(userId) ||
+            (String(rec.role || '').toLowerCase() === 'admin' ? 'admin' : 'teacher');
+          merged.push({
+            id: rowId || userId,
+            user_id: userId,
+            full_name: String(rec.full_name || rec.teacher_name || email || rowId || 'Giáo viên'),
+            username: rec.username ? String(rec.username) : undefined,
+            email,
+            role,
+            display_title: String(
+              rec.display_title || (role === 'admin' ? 'Quản trị viên' : 'Giáo viên')
+            ),
+            status: rec.status === 'locked' ? 'locked' : 'active',
+            created_at: rec.created_at ? String(rec.created_at) : undefined,
+            source: 'teachers',
+          });
+        });
+      }
+
+      if (merged.length === 0 && profilesRes.error && teachersRes.error) {
+        return { rows: [], error: profilesRes.error.message || teachersRes.error.message };
+      }
+      return { rows: merged };
     } catch (e) {
       return { rows: [], error: e instanceof Error ? e.message : 'Lỗi tải danh sách GV' };
     }
@@ -1930,22 +2091,270 @@ class SparkleRealtimeService {
 
   async invokeAdminManageTeacher(payload: Record<string, unknown>): Promise<{
     ok: boolean;
+    data?: Record<string, unknown>;
     error?: string;
   }> {
     const client = this.getSupabaseClient();
     if (!client) return { ok: false, error: 'Chưa kết nối Supabase.' };
     try {
-      const { data, error } = await client.functions.invoke('admin-manage-teacher', {
+      const { data: rawData, error } = await client.functions.invoke('admin-manage-teacher', {
         body: payload,
       });
       if (error) return { ok: false, error: error.message };
-      if (data && typeof data === 'object' && 'error' in data && data.error) {
-        return { ok: false, error: String(data.error) };
+
+      let parsed: Record<string, unknown> | undefined;
+      if (typeof rawData === 'string') {
+        try {
+          parsed = JSON.parse(rawData) as Record<string, unknown>;
+        } catch {
+          parsed = { raw: rawData };
+        }
+      } else if (rawData && typeof rawData === 'object') {
+        parsed = rawData as Record<string, unknown>;
       }
-      return { ok: true };
+
+      if (parsed && 'error' in parsed && parsed.error) {
+        return { ok: false, data: parsed, error: String(parsed.error) };
+      }
+      if (parsed && 'ok' in parsed && parsed.ok === false) {
+        return { ok: false, data: parsed, error: 'Edge Function từ chối yêu cầu.' };
+      }
+      return { ok: true, data: parsed };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : 'Lỗi Edge Function' };
     }
+  }
+
+  async createTeacherAccount(params: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: 'teacher' | 'admin';
+    actorId?: string;
+    actorName?: string;
+  }): Promise<{
+    ok: boolean;
+    userId?: string;
+    profileSaved?: boolean;
+    profileError?: string;
+    createdRow?: SupabaseTeacherRow;
+    error?: string;
+  }> {
+    const client = this.getSupabaseClient();
+    if (!client) return { ok: false, error: 'Chưa kết nối Supabase.' };
+
+    const cleanName = params.fullName.trim();
+    const cleanEmail = params.email.trim().toLowerCase();
+    const cleanPassword = params.password;
+    const role: 'teacher' | 'admin' = params.role === 'admin' ? 'admin' : 'teacher';
+
+    if (!cleanName || !cleanEmail) {
+      return { ok: false, error: 'Vui lòng nhập đầy đủ họ tên và email.' };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Định dạng email không hợp lệ.' };
+    }
+    if (cleanPassword.length < 6) {
+      return { ok: false, error: 'Mật khẩu phải có ít nhất 6 ký tự.' };
+    }
+
+    const words = cleanName.split(/\s+/).filter(Boolean);
+    const initials =
+      words.length >= 2
+        ? `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase()
+        : cleanName.slice(0, 2).toUpperCase() || 'GV';
+    const username = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40) || 'teacher';
+
+    // Edge Function copies display_title into user_metadata.full_name, so send the teacher's display name in both
+    const fnRes = await this.invokeAdminManageTeacher({
+      action: 'create',
+      email: cleanEmail,
+      password: cleanPassword,
+      full_name: cleanName,
+      display_title: cleanName,
+      username,
+      avatar_initials: initials,
+      role,
+    });
+
+    if (!fnRes.ok) {
+      return { ok: false, error: fnRes.error || 'Không thể tạo tài khoản trên Supabase Auth.' };
+    }
+
+    const userObj =
+      fnRes.data?.user && typeof fnRes.data.user === 'object'
+        ? (fnRes.data.user as Record<string, unknown>)
+        : undefined;
+    const userId = String(
+      userObj?.id || fnRes.data?.user_id || fnRes.data?.id || ''
+    ).trim();
+
+    let profileSaved = false;
+    let profileError: string | undefined;
+
+    if (userId) {
+      const nowIso = new Date().toISOString();
+      // 1. Check if Edge Function / trigger already created the profiles row; otherwise upsert it directly
+      const { data: existingProfile } = await client
+        .from('profiles')
+        .select('id')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (existingProfile?.id) {
+        profileSaved = true;
+        // Ensure full_name and email match what Admin entered
+        await client
+          .from('profiles')
+          .update({ full_name: cleanName, username, email: cleanEmail, avatar_initials: initials, updated_at: nowIso })
+          .eq('id', userId);
+      } else {
+        const { error: profErr } = await client.from('profiles').upsert(
+          {
+            id: userId,
+            full_name: cleanName,
+            username,
+            email: cleanEmail,
+            avatar_initials: initials,
+            status: 'active',
+            created_at: nowIso,
+            updated_at: nowIso,
+          },
+          { onConflict: 'id' }
+        );
+        if (!profErr) {
+          profileSaved = true;
+        } else {
+          profileError = profErr.message;
+        }
+      }
+
+      // 2. Best-effort sync to public.teachers (ignore if legacy schema or RLS rejects)
+      await client
+        .from('teachers')
+        .upsert(
+          {
+            id: userId,
+            user_id: userId,
+            full_name: cleanName,
+            display_title: role === 'admin' ? 'Quản trị viên' : 'Giáo viên',
+            username,
+            email: cleanEmail,
+            status: 'active',
+          },
+          { onConflict: 'id' }
+        )
+        .then(() => undefined, () => undefined);
+
+      // 3. Log activity (never log password)
+      if (params.actorId) {
+        void this.logActivity(
+          params.actorId,
+          params.actorName || 'Quản trị viên',
+          'admin',
+          'create_teacher',
+          'teacher',
+          userId,
+          { email: cleanEmail, full_name: cleanName, role, profile_saved: profileSaved }
+        );
+      }
+    }
+
+    const createdRow: SupabaseTeacherRow | undefined = userId
+      ? {
+          id: userId,
+          user_id: userId,
+          full_name: cleanName,
+          username,
+          email: cleanEmail,
+          role,
+          display_title: role === 'admin' ? 'Quản trị viên' : 'Giáo viên',
+          avatar_initials: initials,
+          status: 'active',
+          created_at: new Date().toISOString(),
+          source: 'profiles',
+        }
+      : undefined;
+
+    return { ok: true, userId: userId || undefined, profileSaved, profileError, createdRow };
+  }
+
+  async resetTeacherPassword(
+    row: SupabaseTeacherRow,
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const targetUuid = (row.user_id || row.id || '').trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(targetUuid)) {
+      return {
+        ok: false,
+        error: 'Tài khoản cũ chưa có mã Auth UUID. Hãy thao tác trên tài khoản có email đăng nhập.',
+      };
+    }
+    if (newPassword.length < 6) {
+      return { ok: false, error: 'Mật khẩu mới phải có ít nhất 6 ký tự.' };
+    }
+    return this.invokeAdminManageTeacher({
+      action: 'update',
+      user_id: targetUuid,
+      password: newPassword,
+      new_password: newPassword,
+    });
+  }
+
+  async toggleTeacherLock(
+    row: SupabaseTeacherRow
+  ): Promise<{ ok: boolean; nextStatus?: 'active' | 'locked'; error?: string }> {
+    const client = this.getSupabaseClient();
+    const nextStatus: 'active' | 'locked' = row.status === 'locked' ? 'active' : 'locked';
+    const targetUuid = (row.user_id || row.id || '').trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (uuidPattern.test(targetUuid)) {
+      const fnRes = await this.invokeAdminManageTeacher({
+        action: nextStatus === 'locked' ? 'lock' : 'unlock',
+        user_id: targetUuid,
+        status: nextStatus,
+      });
+      if (!fnRes.ok) {
+        return { ok: false, error: fnRes.error || 'Không thể cập nhật trạng thái khóa.' };
+      }
+    }
+
+    if (client) {
+      await Promise.allSettled([
+        client.from('profiles').update({ status: nextStatus, updated_at: new Date().toISOString() }).eq('id', targetUuid),
+        client.from('teachers').update({ status: nextStatus }).eq('id', row.id),
+      ]);
+    }
+    return { ok: true, nextStatus };
+  }
+
+  async deleteTeacherAccount(
+    row: SupabaseTeacherRow
+  ): Promise<{ ok: boolean; error?: string }> {
+    const client = this.getSupabaseClient();
+    const targetUuid = (row.user_id || row.id || '').trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (uuidPattern.test(targetUuid)) {
+      const fnRes = await this.invokeAdminManageTeacher({
+        action: 'delete',
+        user_id: targetUuid,
+        teacher_id: row.id,
+      });
+      if (!fnRes.ok) {
+        return { ok: false, error: fnRes.error || 'Không thể xóa tài khoản trên Supabase Auth.' };
+      }
+    }
+
+    if (client) {
+      await Promise.allSettled([
+        client.from('profiles').delete().eq('id', targetUuid),
+        client.from('teachers').delete().eq('id', row.id),
+      ]);
+    }
+    return { ok: true };
   }
 
   // =========================================================================

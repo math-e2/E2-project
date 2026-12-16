@@ -25,6 +25,7 @@ import { ALL_LESSONS, resolveMaterialUrl } from '../data/sparkleCurriculum';
 import {
   GAME_ROOM_SQL_PATCH,
   SUPABASE_MIGRATION_SQL,
+  SUPABASE_PROFILES_SYNC_SQL,
   getFileBlob,
   realtimeService,
 } from '../services/storageService';
@@ -441,6 +442,13 @@ export const SettingsModal: React.FC<{
   const [newName, setNewName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<'teacher' | 'admin'>('teacher');
+  const [creatingTeacher, setCreatingTeacher] = useState(false);
+  const [busyTeacherId, setBusyTeacherId] = useState<string | null>(null);
+  const [teacherFeedback, setTeacherFeedback] = useState<{
+    type: 'success' | 'error' | 'warning';
+    message: string;
+    showSqlHelper?: boolean;
+  } | null>(null);
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPasswordVal, setResetPasswordVal] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -458,8 +466,14 @@ export const SettingsModal: React.FC<{
         realtimeService.fetchTeachersList(),
         realtimeService.fetchActivityLogs(40),
       ]);
-      if (tRes.rows.length > 0) setTeacherRows(tRes.rows);
-      if (lRes.rows.length > 0) setActivityLogs(lRes.rows);
+      if (!tRes.error) {
+        setTeacherRows(tRes.rows);
+      } else if (tRes.rows.length > 0) {
+        setTeacherRows(tRes.rows);
+      }
+      if (!lRes.error) {
+        setActivityLogs(lRes.rows);
+      }
     } finally {
       setLoadingAdminData(false);
     }
@@ -484,67 +498,144 @@ export const SettingsModal: React.FC<{
 
   const handleCreateTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEmail.trim() || !newName.trim() || !newPassword) return;
-    const res = await realtimeService.invokeAdminManageTeacher({
-      action: 'create',
-      email: newEmail.trim(),
-      full_name: newName.trim(),
-      display_title: newRole === 'admin' ? 'Quản trị viên' : 'Giáo viên',
-      password: newPassword,
-      role: newRole,
-    });
-    if (res.ok) {
-      onToast?.(`Đã tạo tài khoản ${newName.trim()}!`, 'success');
-      setNewEmail('');
-      setNewName('');
-      setNewPassword('');
-      void loadAdminLists();
-    } else {
-      onToast?.(res.error || 'Không thể tạo tài khoản giáo viên.', 'error');
+    if (creatingTeacher) return;
+    const trimmedName = newName.trim();
+    const trimmedEmail = newEmail.trim().toLowerCase();
+    if (!trimmedName || !trimmedEmail || !newPassword) {
+      setTeacherFeedback({ type: 'error', message: 'Vui lòng nhập đầy đủ họ tên, email và mật khẩu.' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      setTeacherFeedback({ type: 'error', message: 'Mật khẩu ban đầu phải có tối thiểu 6 ký tự.' });
+      return;
+    }
+
+    setCreatingTeacher(true);
+    setTeacherFeedback(null);
+    try {
+      const res = await realtimeService.createTeacherAccount({
+        fullName: trimmedName,
+        email: trimmedEmail,
+        password: newPassword,
+        role: newRole,
+        actorId: currentAccount.id,
+        actorName: currentAccount.name,
+      });
+
+      if (res.ok) {
+        setNewEmail('');
+        setNewName('');
+        setNewPassword('');
+        if (res.createdRow) {
+          setTeacherRows((prev) => {
+            const exists = prev.some(
+              (r) =>
+                r.id === res.createdRow!.id ||
+                (r.email && r.email.toLowerCase() === res.createdRow!.email.toLowerCase())
+            );
+            return exists ? prev : [...prev, res.createdRow!];
+          });
+        }
+        if (res.profileSaved) {
+          setTeacherFeedback({
+            type: 'success',
+            message: `Đã tạo và lưu tài khoản ${trimmedName} (${trimmedEmail}) lên Supabase! Giáo viên có thể đăng nhập ngay.`,
+          });
+          onToast?.(`Đã tạo tài khoản ${trimmedName}!`, 'success');
+        } else {
+          setTeacherFeedback({
+            type: 'warning',
+            message: `Đã tạo tài khoản đăng nhập ${trimmedName} (${trimmedEmail}) trên Supabase Auth & phân quyền thành công (giáo viên đăng nhập được ngay). Tuy nhiên bảng profiles đang khóa quyền ghi từ trình duyệt (${res.profileError || 'RLS'}) — hãy chạy SQL đồng bộ bên dưới trong Supabase SQL Editor để hiện đủ danh sách lâu dài.`,
+            showSqlHelper: true,
+          });
+          onToast?.(`Đã tạo tài khoản ${trimmedName} trên Supabase Auth!`, 'success');
+        }
+        await loadAdminLists();
+        if (res.createdRow) {
+          setTeacherRows((prev) => {
+            const exists = prev.some(
+              (r) =>
+                r.id === res.createdRow!.id ||
+                (r.email && r.email.toLowerCase() === res.createdRow!.email.toLowerCase())
+            );
+            return exists ? prev : [...prev, res.createdRow!];
+          });
+        }
+      } else {
+        const msg = res.error || 'Không thể tạo tài khoản giáo viên.';
+        setTeacherFeedback({ type: 'error', message: msg });
+        onToast?.(msg, 'error');
+      }
+    } finally {
+      setCreatingTeacher(false);
     }
   };
 
-  const handleResetTeacherPassword = async (id: string) => {
-    if (!resetPasswordVal.trim()) return;
-    const res = await realtimeService.invokeAdminManageTeacher({
-      action: 'reset_password',
-      teacher_id: id,
-      password: resetPasswordVal.trim(),
-    });
-    if (res.ok) {
-      onToast?.('Đã đặt lại mật khẩu giáo viên.', 'success');
-      setResetTargetId(null);
-      setResetPasswordVal('');
-    } else {
-      onToast?.(res.error || 'Lỗi đổi mật khẩu.', 'error');
+  const handleResetTeacherPassword = async (row: SupabaseTeacherRow) => {
+    const nextPwd = resetPasswordVal.trim();
+    if (nextPwd.length < 6) {
+      setTeacherFeedback({ type: 'error', message: 'Mật khẩu mới phải có tối thiểu 6 ký tự.' });
+      return;
+    }
+    setBusyTeacherId(row.id);
+    setTeacherFeedback(null);
+    try {
+      const res = await realtimeService.resetTeacherPassword(row, nextPwd);
+      if (res.ok) {
+        onToast?.(`Đã đặt lại mật khẩu cho ${row.full_name}.`, 'success');
+        setTeacherFeedback({ type: 'success', message: `Đã cập nhật mật khẩu mới cho ${row.full_name}.` });
+        setResetTargetId(null);
+        setResetPasswordVal('');
+      } else {
+        const msg = res.error || 'Lỗi đổi mật khẩu.';
+        setTeacherFeedback({ type: 'error', message: msg });
+        onToast?.(msg, 'error');
+      }
+    } finally {
+      setBusyTeacherId(null);
     }
   };
 
-  const handleToggleLockTeacher = async (id: string, currentStatus: string) => {
-    const res = await realtimeService.invokeAdminManageTeacher({
-      action: 'toggle_lock',
-      teacher_id: id,
-      status: currentStatus === 'locked' ? 'active' : 'locked',
-    });
-    if (res.ok) {
-      onToast?.('Đã cập nhật trạng thái tài khoản.', 'success');
-      void loadAdminLists();
-    } else {
-      onToast?.(res.error || 'Lỗi cập nhật trạng thái.', 'error');
+  const handleToggleLockTeacher = async (row: SupabaseTeacherRow) => {
+    setBusyTeacherId(row.id);
+    setTeacherFeedback(null);
+    try {
+      const res = await realtimeService.toggleTeacherLock(row);
+      if (res.ok) {
+        onToast?.('Đã cập nhật trạng thái tài khoản.', 'success');
+        setTeacherRows((prev) =>
+          prev.map((item) =>
+            item.id === row.id ? { ...item, status: res.nextStatus || item.status } : item
+          )
+        );
+        void loadAdminLists();
+      } else {
+        const msg = res.error || 'Lỗi cập nhật trạng thái.';
+        setTeacherFeedback({ type: 'error', message: msg });
+        onToast?.(msg, 'error');
+      }
+    } finally {
+      setBusyTeacherId(null);
     }
   };
 
-  const handleDeleteTeacher = async (id: string) => {
-    const res = await realtimeService.invokeAdminManageTeacher({
-      action: 'delete',
-      teacher_id: id,
-    });
-    if (res.ok) {
-      onToast?.('Đã xóa tài khoản giáo viên.', 'info');
-      setConfirmDeleteId(null);
-      void loadAdminLists();
-    } else {
-      onToast?.(res.error || 'Không thể xóa tài khoản.', 'error');
+  const handleDeleteTeacher = async (row: SupabaseTeacherRow) => {
+    setBusyTeacherId(row.id);
+    setTeacherFeedback(null);
+    try {
+      const res = await realtimeService.deleteTeacherAccount(row);
+      if (res.ok) {
+        onToast?.(`Đã xóa tài khoản ${row.full_name}.`, 'info');
+        setConfirmDeleteId(null);
+        setTeacherRows((prev) => prev.filter((item) => item.id !== row.id));
+        void loadAdminLists();
+      } else {
+        const msg = res.error || 'Không thể xóa tài khoản.';
+        setTeacherFeedback({ type: 'error', message: msg });
+        onToast?.(msg, 'error');
+      }
+    } finally {
+      setBusyTeacherId(null);
     }
   };
 
@@ -753,9 +844,11 @@ export const SettingsModal: React.FC<{
               onSubmit={(e) => void handleCreateTeacher(e)}
               className="rounded-2xl bg-white border border-[#E6DDD3] p-4 space-y-2.5"
             >
-              <div className="text-xs font-semibold text-[#222220] flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4 text-[#C24E0E]" />
-                <span>Tạo tài khoản Giáo viên mới (Supabase Edge Function)</span>
+              <div className="text-xs font-semibold text-[#222220] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <UserPlus className="w-4 h-4 text-[#C24E0E]" />
+                  <span>Tạo tài khoản Giáo viên mới (Supabase Auth &amp; Profiles)</span>
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
@@ -777,9 +870,10 @@ export const SettingsModal: React.FC<{
                 <input
                   type="password"
                   required
+                  minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mật khẩu ban đầu"
+                  placeholder="Mật khẩu ban đầu (tối thiểu 6 ký tự)"
                   className="px-3 py-2 rounded-xl border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
                 />
                 <select
@@ -791,13 +885,63 @@ export const SettingsModal: React.FC<{
                   <option value="admin">Quản trị viên</option>
                 </select>
               </div>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tạo tài khoản</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="submit"
+                  disabled={creatingTeacher}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {creatingTeacher ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                  <span>{creatingTeacher ? 'Đang tạo...' : 'Tạo tài khoản'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleCopySql(
+                      SUPABASE_PROFILES_SYNC_SQL,
+                      'SQL đồng bộ Profiles & khôi phục GV'
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F3] hover:bg-[#FCE9D6] border border-[#DDD4C9] text-[#6E665E] hover:text-[#222220] text-[11px] font-semibold cursor-pointer"
+                  title="Sao chép SQL chạy 1 lần trong Supabase SQL Editor để tự động đồng bộ mọi tài khoản Auth vào bảng profiles"
+                >
+                  <ClipboardCopy className="w-3.5 h-3.5" />
+                  <span>SQL đồng bộ Profiles</span>
+                </button>
+              </div>
+
+              {teacherFeedback && (
+                <div
+                  className={`rounded-xl px-3 py-2.5 text-xs space-y-2 border ${
+                    teacherFeedback.type === 'success'
+                      ? 'bg-[#EEF5EC] border-[#355A34]/25 text-[#274626]'
+                      : teacherFeedback.type === 'warning'
+                      ? 'bg-[#FFF5E8] border-[#C24E0E]/35 text-[#8A3508]'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  <p className="leading-relaxed">{teacherFeedback.message}</p>
+                  {teacherFeedback.showSqlHelper && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopySql(
+                          SUPABASE_PROFILES_SYNC_SQL,
+                          'SQL đồng bộ Profiles & khôi phục GV'
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C24E0E] hover:bg-[#A6410B] text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      <ClipboardCopy className="w-3 h-3" />
+                      <span>Sao chép SQL đồng bộ Profiles</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </form>
 
             <div className="space-y-2">
@@ -814,89 +958,111 @@ export const SettingsModal: React.FC<{
                 </button>
               </div>
 
-              {teacherRows.map((tr) => (
-                <div
-                  key={tr.id}
-                  className="rounded-xl bg-white border border-[#E6DDD3] p-3 space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-[#222220]">
-                        {tr.full_name}{' '}
-                        <span className="font-mono text-[10px] text-[#6E665E]">
-                          ({tr.email || tr.id})
-                        </span>
+              {teacherRows.map((tr) => {
+                const isBusy = busyTeacherId === tr.id;
+                const isSelf = tr.id === currentAccount.id || tr.user_id === currentAccount.id;
+                return (
+                  <div
+                    key={tr.id}
+                    className="rounded-xl bg-white border border-[#E6DDD3] p-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-[#222220]">
+                          {tr.full_name}{' '}
+                          <span className="font-mono text-[10px] text-[#6E665E]">
+                            ({tr.email || tr.username || tr.id})
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#6E665E]">
+                          Chức danh:{' '}
+                          <strong>
+                            {tr.role === 'admin'
+                              ? 'Quản trị viên'
+                              : tr.display_title || 'Giáo viên'}
+                          </strong>{' '}
+                          · Trạng thái:{' '}
+                          <strong className={tr.status === 'locked' ? 'text-rose-700' : 'text-[#355A34]'}>
+                            {tr.status === 'locked' ? 'Đã khóa' : 'Hoạt động'}
+                          </strong>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[#6E665E]">
-                        Chức danh: <strong>{tr.display_title || 'Giáo viên'}</strong> · Trạng thái:{' '}
-                        <strong>{tr.status === 'locked' ? 'Đã khóa' : 'Hoạt động'}</strong>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetTargetId(resetTargetId === tr.id ? null : tr.id);
-                          setResetPasswordVal('');
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF7F3] hover:bg-[#FCE9D6] border border-[#DDD4C9] text-[11px] font-semibold text-[#222220] cursor-pointer"
-                      >
-                        <KeyRound className="w-3 h-3" />
-                        <span>Đổi MK</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleLockTeacher(tr.id, tr.status)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FCE9D6] border border-[#F3A85B]/45 text-[#9A3C09] text-[11px] font-semibold cursor-pointer"
-                      >
-                        {tr.status === 'locked' ? (
-                          <LockOpen className="w-3 h-3" />
-                        ) : (
-                          <Lock className="w-3 h-3" />
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setResetTargetId(resetTargetId === tr.id ? null : tr.id);
+                            setResetPasswordVal('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF7F3] hover:bg-[#FCE9D6] border border-[#DDD4C9] text-[11px] font-semibold text-[#222220] cursor-pointer disabled:opacity-50"
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>Đổi MK</span>
+                        </button>
+                        {!isSelf && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleLockTeacher(tr)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FCE9D6] border border-[#F3A85B]/45 text-[#9A3C09] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              {tr.status === 'locked' ? (
+                                <LockOpen className="w-3 h-3" />
+                              ) : (
+                                <Lock className="w-3 h-3" />
+                              )}
+                              <span>{tr.status === 'locked' ? 'Mở' : 'Khóa'}</span>
+                            </button>
+                            {confirmDeleteId === tr.id ? (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleDeleteTeacher(tr)}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                {isBusy ? 'Đang xóa...' : 'Xác nhận xóa'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setConfirmDeleteId(tr.id)}
+                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </>
                         )}
-                        <span>{tr.status === 'locked' ? 'Mở' : 'Khóa'}</span>
-                      </button>
-                      {confirmDeleteId === tr.id ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteTeacher(tr.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold cursor-pointer"
-                        >
-                          Xác nhận xóa
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(tr.id)}
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      </div>
                     </div>
-                  </div>
 
-                  {resetTargetId === tr.id && (
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="password"
-                        value={resetPasswordVal}
-                        onChange={(e) => setResetPasswordVal(e.target.value)}
-                        placeholder="Nhập mật khẩu mới..."
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleResetTeacherPassword(tr.id)}
-                        className="px-3 py-1.5 rounded-lg bg-[#C24E0E] hover:bg-[#A6410B] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Cập nhật
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    {resetTargetId === tr.id && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="password"
+                          minLength={6}
+                          value={resetPasswordVal}
+                          onChange={(e) => setResetPasswordVal(e.target.value)}
+                          placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)..."
+                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#DDD4C9] text-xs outline-none focus:border-[#C24E0E]"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleResetTeacherPassword(tr)}
+                          className="px-3 py-1.5 rounded-lg bg-[#C24E0E] hover:bg-[#A6410B] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          {isBusy ? 'Đang lưu...' : 'Cập nhật'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : (

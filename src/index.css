@@ -8,7 +8,7 @@
   --color-amber-hover: #a6410b;
   --color-apricot: #f3a85b;
   --color-apricot-soft: #fce9d6;
-  --color-ivory-canvas: #f4efea;
+  --color-ivory-canvas: #f7e8c6;
   --color-ivory-card: #faf7f3;
   --color-ivory-border: #e6ddd3;
   --color-ink: #222220;
@@ -18,7 +18,7 @@
 @layer base {
   html,
   body {
-    background-color: #f4efea;
+    background-color: #f7e8c6;
     color: #222220;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;

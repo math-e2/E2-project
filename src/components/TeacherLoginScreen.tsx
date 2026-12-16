@@ -61,7 +61,7 @@ export const TeacherLoginScreen: React.FC<TeacherLoginScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4EFEA] text-[#222220] flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-[#F7E8C6] text-[#222220] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md space-y-4">
         <div className="bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] shadow-[0_14px_40px_rgba(38,32,26,0.07)] p-7 sm:p-8 space-y-6">
           {/* Header Brand */}

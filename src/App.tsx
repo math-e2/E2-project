@@ -2272,7 +2272,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B2B1E] text-[#FFF8EB] flex flex-col">
+    <div className="min-h-screen bg-[#F7E8C6] text-[#222220] flex flex-col">
       <TopBar
         activeTab={activeTab}
         hasActiveLesson={!!activeLesson}

@@ -23,8 +23,11 @@ export interface SupabaseTeacherRow {
   full_name: string;
   username?: string;
   email: string;
+  role?: AccountRole;
+  avatar_initials?: string;
   status: 'active' | 'locked';
   created_at?: string;
+  source?: 'profiles' | 'teachers' | 'both';
 }
 
 export interface ActivityLogItem {

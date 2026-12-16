@@ -1290,7 +1290,7 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
 
   if (loadingRoom && !room && !closedLockState) {
     return (
-      <div className="min-h-screen bg-[#0B2B1E] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F7E8C6] flex items-center justify-center p-4">
         <div className="bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-8 shadow-[6px_6px_0px_#071E12] text-center space-y-3">
           <Loader2 className="w-8 h-8 animate-spin text-[#FF6B00] mx-auto" />
           <div className="text-sm font-extrabold text-[#0F2942]">
@@ -1334,7 +1334,7 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
         : 'Giáo viên đã đóng phòng luyện tập này nên em không còn truy cập được bằng đường dẫn cũ nữa. Khi thầy/cô mở phòng mới, em hãy dùng link hoặc mã phòng mới nhé!';
 
     return (
-      <div className="min-h-screen bg-[#0B2B1E] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F7E8C6] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 sm:p-7 shadow-[6px_6px_0px_#071E12] space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 border border-rose-300 text-xs font-extrabold text-rose-800">
@@ -1397,7 +1397,7 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
 
   if (!room) {
     return (
-      <div className="min-h-screen bg-[#0B2B1E] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F7E8C6] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 shadow-[6px_6px_0px_#071E12] text-center space-y-4">
           <div className="inline-block px-3 py-1 rounded-full bg-rose-100 border border-rose-300 text-xs font-extrabold text-rose-800">
             MÃ PHÒNG: {normalizedCode || 'TRỐNG'}
@@ -1442,7 +1442,7 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
 
   if (!activeParticipant || activeParticipant.status === 'removed' || removedByTeacher) {
     return (
-      <div className="min-h-screen bg-[#0B2B1E] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F7E8C6] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-[#FFF8EB] text-[#0C2332] rounded-3xl border-2 border-[#071E12] p-6 sm:p-7 shadow-[6px_6px_0px_#071E12] space-y-5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="inline-block px-3 py-1 rounded-full bg-[#FFD233] border border-[#071E12] text-xs font-extrabold text-[#0C2332]">
@@ -1502,8 +1502,8 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
   // Dedicated Full-Area Game Room UI (Room 5)
   if (isGameRoom) {
     return (
-      <div className="min-h-screen bg-[#0B2B1E] text-[#FFF8EB] pb-10">
-        <header className="bg-[#0F2942] border-b-2 border-[#071E12] px-4 py-3 sticky top-0 z-30">
+      <div className="min-h-screen bg-[#F7E8C6] text-[#222220] pb-10">
+        <header className="bg-[#0F2942] text-[#FFF8EB] border-b-2 border-[#071E12] px-4 py-3 sticky top-0 z-30">
           <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span className="px-2.5 py-1 rounded-xl bg-[#FFD233] text-[#0C2332] border border-[#071E12] font-mono text-xs font-extrabold">
@@ -1570,7 +1570,7 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
 
         <main className="w-full">
           {exercises.length > 1 && (
-            <div className="px-4 py-2 bg-[#0B2B1E] border-b border-white/10 flex flex-wrap gap-2">
+            <div className="px-4 py-2 bg-[#F7E8C6] border-b border-[#E6DDD3] flex flex-wrap gap-2">
               {exercises.map((g, idx) => (
                 <button
                   key={g.id}
@@ -1787,12 +1787,12 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
 
   return (
     <div
-      className={`min-h-screen bg-[#0B2B1E] text-[#FFF8EB] ${
+      className={`min-h-screen bg-[#F7E8C6] text-[#222220] ${
         isDirectExerciseStage ? 'flex flex-col h-screen overflow-hidden' : 'pb-10'
       }`}
     >
       {/* Slim Student Header */}
-      <header className="bg-[#0F2942] border-b-2 border-[#071E12] px-3 sm:px-4 py-2 sticky top-0 z-30 shrink-0">
+      <header className="bg-[#0F2942] text-[#FFF8EB] border-b-2 border-[#071E12] px-3 sm:px-4 py-2 sticky top-0 z-30 shrink-0">
         <div
           className={`${
             isDirectExerciseStage ? 'w-full' : 'max-w-6xl mx-auto'
