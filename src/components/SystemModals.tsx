@@ -9,7 +9,6 @@ import {
   KeyRound,
   Lock,
   LockOpen,
-  LogIn,
   LogOut,
   Maximize2,
   Minimize2,
@@ -396,13 +395,10 @@ export const PreviewModal: React.FC<{
 
 export const SettingsModal: React.FC<{
   open: boolean;
-  accounts: UserAccount[];
   currentAccount: UserAccount;
   supabaseConfig: SupabaseConfig;
   supabaseSessionEmail?: string | null;
   onClose: () => void;
-  onSwitchAccount: (accountId: string) => void;
-  onSupabaseLogin?: (email: string, password: string) => Promise<void>;
   onSupabaseLogout?: () => Promise<void>;
   onSaveSupabaseConfig: (cfg: SupabaseConfig) => void;
   onTestSupabase: (cfg: SupabaseConfig) => Promise<void>;
@@ -411,13 +407,10 @@ export const SettingsModal: React.FC<{
   onToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }> = ({
   open,
-  accounts,
   currentAccount,
   supabaseConfig,
   supabaseSessionEmail,
   onClose,
-  onSwitchAccount,
-  onSupabaseLogin,
   onSupabaseLogout,
   onSaveSupabaseConfig,
   onTestSupabase,
@@ -429,11 +422,6 @@ export const SettingsModal: React.FC<{
   const [anonKey, setAnonKey] = useState(supabaseConfig.anonKey);
   const [bucket, setBucket] = useState(supabaseConfig.bucket);
   const [testing, setTesting] = useState(false);
-
-  // Supabase Email/Password Login
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [loggingIn, setLoggingIn] = useState(false);
 
   // Admin RBAC Panel
   const [adminSection, setAdminSection] = useState<'general' | 'teachers' | 'logs'>('general');
@@ -604,201 +592,135 @@ export const SettingsModal: React.FC<{
 
         {adminSection === 'general' ? (
           <>
-            {/* Supabase Auth Email/Password */}
+            {/* Authenticated Account Info (No passwordless account switching) */}
             <div className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs font-extrabold text-[#0F2942] flex items-center gap-1.5">
-                  <LogIn className="w-4 h-4 text-[#FF6B00]" />
-                  <span>Đăng nhập Supabase (Email & Mật khẩu)</span>
+                  <UserCheck className="w-4 h-4 text-[#FF6B00]" />
+                  <span>Tài khoản đang đăng nhập</span>
                 </div>
-                {supabaseSessionEmail && (
-                  <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-800">
-                    {supabaseSessionEmail}
-                  </span>
-                )}
+                <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-800">
+                  {currentAccount.role === 'admin' ? 'Quản trị viên' : 'Giáo viên'}
+                </span>
               </div>
 
-              {supabaseSessionEmail ? (
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[#3E4C59]">
-                    Đang xác thực phiên làm việc Supabase với tài khoản{' '}
-                    <strong>{supabaseSessionEmail}</strong>.
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-[#FF6B00] text-white border-2 border-[#071E12] font-extrabold text-sm flex items-center justify-center shrink-0">
+                    {currentAccount.initials}
                   </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-[#0F2942] truncate">
+                      {currentAccount.name}
+                    </div>
+                    <div className="text-xs text-[#3E4C59] truncate">
+                      {supabaseSessionEmail || currentAccount.email || 'Đã xác thực'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void onSupabaseLogout?.()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 border-2 border-[#071E12] text-rose-800 text-xs font-extrabold cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Đăng xuất</span>
+                </button>
+              </div>
+
+              <p className="text-[11px] text-[#3E4C59] bg-[#FFF8EB] border border-[#071E12]/15 rounded-xl px-3 py-2">
+                Để chuyển sang tài khoản khác, vui lòng bấm <strong>Đăng xuất</strong> và đăng nhập
+                bằng Email &amp; Mật khẩu của tài khoản đó.
+              </p>
+            </div>
+
+            {/* Supabase Config (Admin Only) */}
+            {currentAccount.role === 'admin' && (
+              <div className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-[#0F2942]">
+                  <Database className="w-4 h-4 text-[#FF6B00]" />
+                  <span>Cấu hình Supabase (Online Sync & Realtime)</span>
+                </div>
+                <input
+                  type="text"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="Supabase Project URL"
+                  className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
+                />
+                <input
+                  type="text"
+                  value={anonKey}
+                  onChange={(e) => setAnonKey(e.target.value)}
+                  placeholder="Supabase Anon Key"
+                  className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
+                />
+                <input
+                  type="text"
+                  value={bucket}
+                  onChange={(e) => setBucket(e.target.value)}
+                  placeholder="Storage Bucket Name"
+                  className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
+                />
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => void onSupabaseLogout?.()}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 border border-[#071E12] text-rose-800 font-extrabold cursor-pointer shrink-0"
+                    onClick={() => onSaveSupabaseConfig({ url, anonKey, bucket })}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2942] text-white text-xs font-extrabold cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Đăng xuất</span>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Lưu cấu hình</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={testing}
+                    onClick={async () => {
+                      setTesting(true);
+                      try {
+                        await onTestSupabase({ url, anonKey, bucket });
+                      } finally {
+                        setTesting(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#E6F2FA] border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${testing ? 'animate-spin' : ''}`} />
+                    <span>Kiểm tra kết nối</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySql(SUPABASE_MIGRATION_SQL, 'SQL Migration RBAC')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#FFD233] border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                  >
+                    <ClipboardCopy className="w-3.5 h-3.5" />
+                    <span>Sao chép SQL Migration</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySql(GAME_ROOM_SQL_PATCH, 'Game Room SQL Patch')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#FFD233] border border-[#071E12] text-xs font-extrabold cursor-pointer"
+                  >
+                    <ClipboardCopy className="w-3.5 h-3.5" />
+                    <span>Sao chép Game Room SQL</span>
                   </button>
                 </div>
-              ) : (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!onSupabaseLogin || !loginEmail.trim() || !loginPassword) return;
-                    setLoggingIn(true);
-                    try {
-                      await onSupabaseLogin(loginEmail.trim(), loginPassword);
-                      setLoginPassword('');
-                    } finally {
-                      setLoggingIn(false);
-                    }
-                  }}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2"
-                >
-                  <input
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="Email giáo viên..."
-                    className="sm:col-span-5 px-3 py-2 rounded-xl border border-[#071E12] text-xs outline-none"
-                  />
-                  <input
-                    type="password"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Mật khẩu..."
-                    className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#071E12] text-xs outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={loggingIn}
-                    className="sm:col-span-3 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#E85D00] text-white border border-[#071E12] text-xs font-extrabold cursor-pointer disabled:opacity-60"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>{loggingIn ? 'Đang vào...' : 'Đăng nhập'}</span>
-                  </button>
-                </form>
-              )}
-            </div>
+              </div>
+            )}
 
-            {/* Quick Local Account Switcher */}
-            <div className="space-y-2.5">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-[#D9480F]">
-                Chuyển nhanh hồ sơ giảng dạy (Offline / Nội bộ)
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {accounts.map((acc) => {
-                  const active = acc.id === currentAccount.id;
-                  return (
-                    <button
-                      key={acc.id}
-                      type="button"
-                      onClick={() => onSwitchAccount(acc.id)}
-                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border-2 text-left cursor-pointer ${
-                        active
-                          ? 'bg-[#0F2942] text-white border-[#071E12]'
-                          : 'bg-white hover:bg-[#FFD233] text-[#0C2332] border-[#071E12]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-7 h-7 rounded-lg bg-[#FF6B00] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                          {acc.initials}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold truncate">{acc.name}</div>
-                          <div
-                            className={`text-[10px] font-bold ${
-                              active ? 'text-[#FFD233]' : 'text-[#3E4C59]'
-                            }`}
-                          >
-                            {acc.role === 'admin' ? 'Quản trị viên' : 'Giáo viên'}
-                            {acc.status === 'locked' ? ' · Đã khóa' : ''}
-                          </div>
-                        </div>
-                      </div>
-                      {active && <UserCheck className="w-4 h-4 text-[#FFD233] shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Supabase Config */}
-            <div className="rounded-2xl bg-white border-2 border-[#071E12] p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[#0F2942]">
-                <Database className="w-4 h-4 text-[#FF6B00]" />
-                <span>Cấu hình Supabase (Online Sync & Realtime)</span>
-              </div>
-              <input
-                type="text"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="Supabase Project URL"
-                className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
-              />
-              <input
-                type="text"
-                value={anonKey}
-                onChange={(e) => setAnonKey(e.target.value)}
-                placeholder="Supabase Anon Key"
-                className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
-              />
-              <input
-                type="text"
-                value={bucket}
-                onChange={(e) => setBucket(e.target.value)}
-                placeholder="Storage Bucket Name"
-                className="w-full px-3 py-2 rounded-xl border border-[#071E12] text-xs font-mono"
-              />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onSaveSupabaseConfig({ url, anonKey, bucket })}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F2942] text-white text-xs font-extrabold cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Lưu cấu hình</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={testing}
-                  onClick={async () => {
-                    setTesting(true);
-                    try {
-                      await onTestSupabase({ url, anonKey, bucket });
-                    } finally {
-                      setTesting(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#E6F2FA] border border-[#071E12] text-xs font-extrabold cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${testing ? 'animate-spin' : ''}`} />
-                  <span>Kiểm tra kết nối</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopySql(SUPABASE_MIGRATION_SQL, 'SQL Migration RBAC')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#FFD233] border border-[#071E12] text-xs font-extrabold cursor-pointer"
-                >
-                  <ClipboardCopy className="w-3.5 h-3.5" />
-                  <span>Sao chép SQL Migration</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopySql(GAME_ROOM_SQL_PATCH, 'Game Room SQL Patch')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#FFD233] border border-[#071E12] text-xs font-extrabold cursor-pointer"
-                >
-                  <ClipboardCopy className="w-3.5 h-3.5" />
-                  <span>Sao chép Game Room SQL</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Backup & Cache */}
+            {/* Backup (Admin Only) & Local Cache */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#071E12]/15">
-              <button
-                type="button"
-                onClick={onExportBackup}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Sao lưu JSON</span>
-              </button>
+              {currentAccount.role === 'admin' ? (
+                <button
+                  type="button"
+                  onClick={onExportBackup}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Sao lưu JSON</span>
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 onClick={() => void onClearLocalCache()}

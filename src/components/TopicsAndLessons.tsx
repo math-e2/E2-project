@@ -31,7 +31,7 @@ export const TopicsPage: React.FC<TopicsPageProps> = ({
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFD233] border-2 border-[#071E12] text-xs font-extrabold">
               <Layers className="w-3.5 h-3.5" />
-              <span>7 Chủ đề trọng tâm · Toán 6 SPARKLE</span>
+              <span>7 Chủ đề trọng tâm · Toán 6</span>
             </div>
             <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-[#0F2942]">
               Chương trình giảng dạy (Bài 47 – Bài 94)

@@ -61,7 +61,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-[#0F2942] flex items-center gap-2">
               <FolderOpen className="w-5 h-5 text-[#FF6B00]" />
-              <span>Thư viện Học liệu SPARKLE</span>
+              <span>Thư viện Học liệu</span>
             </h1>
             <p className="text-xs sm:text-sm text-[#3E4C59] mt-0.5">
               Quản lý tập trung toàn bộ slide, bài giảng HTML, PDF, BTVN và trò chơi đã lưu cho{' '}

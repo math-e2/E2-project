@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronUp,
   FolderOpen,
-  Home,
   Layers,
   LogOut,
   Menu,
@@ -52,7 +51,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, [hasActiveLesson]);
 
   const navItems: { key: ActiveTab; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
-    { key: 'overview', label: 'Trang chủ', icon: <Home className="w-4 h-4" /> },
     { key: 'topics', label: 'Chương trình', icon: <Layers className="w-4 h-4" /> },
     { key: 'lessons', label: '48 Bài học', icon: <BookOpen className="w-4 h-4" /> },
     {
@@ -126,9 +124,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                   />
                 </div>
                 <div className="hidden sm:flex flex-col leading-tight">
-                  <span className="text-xs font-extrabold tracking-wide text-[#FFD233] uppercase">
-                    SPARKLE
-                  </span>
                   <span className="text-sm font-extrabold text-white">Toán 6</span>
                 </div>
               </button>
@@ -198,7 +193,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <button
                   type="button"
                   onClick={onLogout}
-                  title="Đăng xuất / Đổi tài khoản"
+                  title="Đăng xuất"
                   className="hidden sm:inline-flex items-center justify-center p-2 rounded-xl bg-white/10 hover:bg-rose-600 text-white transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
@@ -253,6 +248,20 @@ export const TopBar: React.FC<TopBarProps> = ({
                   </button>
                 );
               })}
+              {isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setHoverRevealed(false);
+                    onLogout();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-extrabold text-rose-200 hover:bg-rose-600 hover:text-white cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Đăng xuất</span>
+                </button>
+              )}
             </div>
           )}
         </header>

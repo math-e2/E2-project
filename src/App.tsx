@@ -4,6 +4,7 @@ import { LibraryPage } from './components/LibraryPage';
 import { OverviewPage } from './components/OverviewPage';
 import { OfflineIndicator } from './components/PWAControls';
 import { StudentRoomPage } from './components/StudentRoomPage';
+import { TeacherLoginScreen } from './components/TeacherLoginScreen';
 import {
   PreviewModal,
   SettingsModal,
@@ -35,18 +36,17 @@ import {
 import {
   SupabaseSyncBundle,
   clearAllFileBlobs,
+  clearAuthState,
   deleteFileBlob,
   getFileBlob,
   loadAccounts,
   loadAppState,
-  loadAuthState,
   loadSupabaseConfig,
   loadWeeklyLessons,
   loadWeeklySchedule,
   realtimeService,
   saveAccounts,
   saveAppState,
-  saveAuthState,
   saveFileBlob,
   saveSupabaseConfig,
   saveWeeklyLessons,
@@ -55,7 +55,6 @@ import {
 import {
   ActiveTab,
   AppState,
-  AuthState,
   ExerciseItem,
   HomeworkMeta,
   Lesson,
@@ -83,10 +82,21 @@ function detectInitialStudentRoomCode(): string | null {
   return null;
 }
 
+const EMPTY_UNAUTH_ACCOUNT: UserAccount = {
+  id: '',
+  name: '',
+  initials: '',
+  role: 'teacher',
+  status: 'inactive',
+};
+
 export default function App() {
   const [appState, setAppState] = useState<AppState>(() => loadAppState());
   const [accounts, setAccounts] = useState<UserAccount[]>(() => loadAccounts());
-  const [auth, setAuth] = useState<AuthState>(() => loadAuthState());
+  const [verifiedAccount, setVerifiedAccount] = useState<UserAccount | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(
+    () => detectInitialStudentRoomCode() === null
+  );
   const [supabaseSessionEmail, setSupabaseSessionEmail] = useState<string | null>(null);
   const [weeklyLessons, setWeeklyLessons] = useState<number[]>(() => loadWeeklyLessons());
   const [schedules, setSchedules] = useState<WeeklyScheduleMap>(() => loadWeeklySchedule());
@@ -169,8 +179,8 @@ export default function App() {
   );
 
   const currentAccount = useMemo(
-    () => accounts.find((a) => a.id === auth.teacherId) || accounts[0],
-    [accounts, auth.teacherId]
+    () => verifiedAccount || EMPTY_UNAUTH_ACCOUNT,
+    [verifiedAccount]
   );
 
   const activeLesson = useMemo(() => getLessonById(activeLessonId), [activeLessonId]);
@@ -201,6 +211,10 @@ export default function App() {
       if (bundle.schedules) {
         setSchedules(bundle.schedules);
         saveWeeklySchedule(bundle.schedules);
+      }
+      if (bundle.weeklyLessons && bundle.weeklyLessons.length > 0) {
+        setWeeklyLessons(bundle.weeklyLessons);
+        saveWeeklyLessons(bundle.weeklyLessons);
       }
       updateAppState(
         (prev) => ({
@@ -338,6 +352,18 @@ export default function App() {
           }),
           false
         );
+      } else if (table === 'weekly_lessons' && Array.isArray(payload?.weeklyLessons)) {
+        const nums = (payload.weeklyLessons as unknown[])
+          .map((n) => Number(n))
+          .filter((n) => Number.isInteger(n) && n > 0);
+        if (nums.length > 0) {
+          setWeeklyLessons(nums);
+          saveWeeklyLessons(nums);
+        }
+      } else if (table === 'weekly_schedules' && payload?.schedules) {
+        const remoteSched = payload.schedules as WeeklyScheduleMap;
+        setSchedules(remoteSched);
+        saveWeeklySchedule(remoteSched);
       }
     },
     [updateAppState]
@@ -620,14 +646,54 @@ export default function App() {
     return unsub;
   }, [applyDataSyncPayload, handleLiveStudentBroadcast, updateAppState, upsertIncomingParticipant]);
 
-  // Supabase Session Restore, Full Sync & Global Admin Realtime
+  // Strict Supabase Auth Session Restore & Auth State Listener (No localStorage bypass)
   useEffect(() => {
-    if (studentRoomCode !== null) return;
+    if (studentRoomCode !== null) {
+      setAuthChecking(false);
+      return;
+    }
     let cancelled = false;
+    setAuthChecking(true);
+    clearAuthState();
 
-    async function bootstrapSupabase() {
-      const sessionProf = await realtimeService.getSupabaseSessionProfile();
-      if (!cancelled && sessionProf) {
+    async function verifySession() {
+      try {
+        const sessionProf = await realtimeService.getSupabaseSessionProfile();
+        if (cancelled) return;
+        if (sessionProf) {
+          setVerifiedAccount(sessionProf.account);
+          setSupabaseSessionEmail(sessionProf.email || null);
+          setAccounts((prev) => {
+            const exists = prev.some((a) => a.id === sessionProf.account.id);
+            const next = exists
+              ? prev.map((a) => (a.id === sessionProf.account.id ? sessionProf.account : a))
+              : [sessionProf.account, ...prev];
+            saveAccounts(next);
+            return next;
+          });
+        } else {
+          setVerifiedAccount(null);
+          setSupabaseSessionEmail(null);
+        }
+      } finally {
+        if (!cancelled) setAuthChecking(false);
+      }
+    }
+
+    void verifySession();
+
+    const unsubAuth = realtimeService.subscribeSupabaseAuthChange({
+      onSignedOut: () => {
+        if (cancelled) return;
+        setVerifiedAccount(null);
+        setSupabaseSessionEmail(null);
+        setSettingsOpen(false);
+        setActiveLessonId(null);
+        setActiveTab('overview');
+      },
+      onSignedIn: (sessionProf) => {
+        if (cancelled) return;
+        setVerifiedAccount(sessionProf.account);
         setSupabaseSessionEmail(sessionProf.email || null);
         setAccounts((prev) => {
           const exists = prev.some((a) => a.id === sessionProf.account.id);
@@ -637,22 +703,39 @@ export default function App() {
           saveAccounts(next);
           return next;
         });
-        const nextAuth: AuthState = {
-          teacherId: sessionProf.account.id,
-          authenticated: true,
-          isSupabaseSession: true,
-        };
-        setAuth(nextAuth);
-        saveAuthState(nextAuth);
-      }
+      },
+    });
 
+    return () => {
+      cancelled = true;
+      unsubAuth();
+    };
+  }, [studentRoomCode]);
+
+  // Full Supabase Sync & Global Admin Realtime (ONLY after teacher/admin session is verified)
+  useEffect(() => {
+    if (studentRoomCode !== null || !verifiedAccount) return;
+    let cancelled = false;
+
+    async function syncAuthenticatedWorkspace() {
       const bundle = await realtimeService.syncFromSupabase(true, accounts);
-      if (!cancelled && bundle) {
-        applySupabaseBundle(bundle);
+      if (cancelled || !bundle) return;
+      if (bundle.accounts) {
+        const selfRow = bundle.accounts.find((a) => a.id === verifiedAccount?.id);
+        if (selfRow && selfRow.status === 'locked') {
+          await realtimeService.signOutSupabase();
+          if (!cancelled) {
+            setVerifiedAccount(null);
+            setSupabaseSessionEmail(null);
+            addToast('Tài khoản của bạn đã bị khóa bởi Quản trị viên.', 'error');
+          }
+          return;
+        }
       }
+      applySupabaseBundle(bundle);
     }
 
-    void bootstrapSupabase();
+    void syncAuthenticatedWorkspace();
 
     const unsubAdmin = realtimeService.subscribeAdminSync({
       onPracticeRoomChange: (eventType, row, oldId) => {
@@ -756,6 +839,12 @@ export default function App() {
           };
         }, false);
       },
+      onWeeklyLessonsChange: (nums) => {
+        if (nums.length > 0) {
+          setWeeklyLessons(nums);
+          saveWeeklyLessons(nums);
+        }
+      },
       onScheduleChange: () => {
         void realtimeService.loadWeeklyScheduleFromSupabase().then((remoteSched) => {
           if (remoteSched) {
@@ -771,14 +860,18 @@ export default function App() {
       cancelled = true;
       unsubAdmin();
     };
-  }, [studentRoomCode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [studentRoomCode, verifiedAccount?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Lightweight curriculum sync (lesson_materials + exercises) so teachers always see Admin edits
+  // Lightweight curriculum sync (lesson_materials + exercises + weeklyLessons) so teachers always see Admin edits
   const syncCurriculumContent = useCallback(
     async (force = false) => {
-      if (isStudentModeRef.current) return;
+      if (isStudentModeRef.current || !verifiedAccount) return;
       const fresh = await realtimeService.syncCurriculumContentFromSupabase(force);
       if (!fresh) return;
+      if (fresh.weeklyLessons && fresh.weeklyLessons.length > 0) {
+        setWeeklyLessons(fresh.weeklyLessons);
+        saveWeeklyLessons(fresh.weeklyLessons);
+      }
       updateAppState(
         (prev) => ({
           ...prev,
@@ -788,19 +881,19 @@ export default function App() {
         false
       );
     },
-    [updateAppState]
+    [updateAppState, verifiedAccount]
   );
 
   // Sync latest Admin materials/exercises when opening a lesson, returning to the tab, or periodically
   useEffect(() => {
-    if (studentRoomCode !== null) return;
+    if (studentRoomCode !== null || !verifiedAccount) return;
     if (activeLessonId) {
       void syncCurriculumContent(false);
     }
-  }, [activeLessonId, studentRoomCode, syncCurriculumContent]);
+  }, [activeLessonId, studentRoomCode, verifiedAccount, syncCurriculumContent]);
 
   useEffect(() => {
-    if (studentRoomCode !== null) return;
+    if (studentRoomCode !== null || !verifiedAccount) return;
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void syncCurriculumContent(false);
@@ -821,7 +914,7 @@ export default function App() {
       window.removeEventListener('focus', onFocus);
       window.clearInterval(intervalId);
     };
-  }, [studentRoomCode, syncCurriculumContent]);
+  }, [studentRoomCode, verifiedAccount, syncCurriculumContent]);
 
   const syncRoomParticipantsFromServer = useCallback(
     (roomId: string) => {
@@ -2010,26 +2103,16 @@ export default function App() {
     addToast('Đã mời học sinh khỏi phòng.', 'info');
   };
 
-  // Account & Settings Handlers
-  const handleSwitchAccount = (accountId: string) => {
-    const nextAuth: AuthState = { teacherId: accountId, authenticated: true };
-    setAuth(nextAuth);
-    saveAuthState(nextAuth);
-    const chosen = accounts.find((a) => a.id === accountId);
-    if (chosen && chosen.role !== 'admin' && activeTab === 'library') {
-      setActiveTab('overview');
-    }
-    void syncCurriculumContent(true);
-    addToast(`Đã chuyển sang tài khoản ${chosen?.name || accountId}`, 'success');
-  };
-
-  const handleSupabaseLogin = async (email: string, password: string) => {
+  // Account & Settings Handlers (Strict Email/Password Auth Only)
+  const handleSupabaseLogin = async (
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     const res = await realtimeService.signInWithSupabaseEmail(email, password);
     if (!res.ok || !res.account) {
-      addToast(res.error || 'Đăng nhập Supabase thất bại.', 'error');
-      return;
+      return { ok: false, error: res.error || 'Email hoặc mật khẩu không chính xác.' };
     }
-    setSupabaseSessionEmail(res.email || email);
+    setSupabaseSessionEmail(res.email || email.trim().toLowerCase());
     setAccounts((prev) => {
       const exists = prev.some((a) => a.id === res.account!.id);
       const next = exists
@@ -2038,26 +2121,24 @@ export default function App() {
       saveAccounts(next);
       return next;
     });
-    const nextAuth: AuthState = {
-      teacherId: res.account.id,
-      authenticated: true,
-      isSupabaseSession: true,
-    };
-    setAuth(nextAuth);
-    saveAuthState(nextAuth);
-    addToast(`Đã đăng nhập Supabase: ${res.account.name}`, 'success');
-
-    const bundle = await realtimeService.syncFromSupabase(true, accounts);
-    if (bundle) applySupabaseBundle(bundle);
+    setActiveLessonId(null);
+    setActiveTab('overview');
+    setSettingsOpen(false);
+    setVerifiedAccount(res.account);
+    addToast(`Xin chào ${res.account.name}!`, 'success');
+    return { ok: true };
   };
 
   const handleSupabaseLogout = async () => {
     await realtimeService.signOutSupabase();
+    setVerifiedAccount(null);
     setSupabaseSessionEmail(null);
-    const fallbackAuth: AuthState = { teacherId: accounts[0]?.id || 'admin_sparkle', authenticated: true };
-    setAuth(fallbackAuth);
-    saveAuthState(fallbackAuth);
-    addToast('Đã đăng xuất phiên Supabase.', 'info');
+    setSettingsOpen(false);
+    setActiveLessonId(null);
+    setInitialRoomNumber(null);
+    setInitialRoomTeacherId(null);
+    setActiveTab('overview');
+    addToast('Đã đăng xuất khỏi tài khoản.', 'info');
   };
 
   const handleExportBackup = () => {
@@ -2103,6 +2184,24 @@ export default function App() {
     );
   }
 
+  // Require verified Email & Password login before showing Teacher / Admin workspace
+  if (!verifiedAccount) {
+    return (
+      <>
+        <TeacherLoginScreen
+          checkingSession={authChecking}
+          onLogin={handleSupabaseLogin}
+          onJoinStudentRoomCode={(code) => navigateToStudentRoomCode(code)}
+        />
+        <OfflineIndicator />
+        <ToastContainer
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0B2B1E] text-[#FFF8EB] flex flex-col">
       <TopBar
@@ -2113,14 +2212,11 @@ export default function App() {
           setActiveTab(tab);
         }}
         currentAccount={currentAccount}
-        isAuthenticated={auth.authenticated}
+        isAuthenticated={true}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenLogin={() => setSettingsOpen(true)}
         onLogout={() => {
-          const next = { teacherId: auth.teacherId, authenticated: false };
-          setAuth(next);
-          saveAuthState(next);
-          addToast('Đã đăng xuất phiên làm việc.', 'info');
+          void handleSupabaseLogout();
         }}
       />
 
@@ -2283,13 +2379,10 @@ export default function App() {
 
       <SettingsModal
         open={settingsOpen}
-        accounts={accounts}
         currentAccount={currentAccount}
         supabaseConfig={supabaseConfig}
         supabaseSessionEmail={supabaseSessionEmail}
         onClose={() => setSettingsOpen(false)}
-        onSwitchAccount={handleSwitchAccount}
-        onSupabaseLogin={handleSupabaseLogin}
         onSupabaseLogout={handleSupabaseLogout}
         onSaveSupabaseConfig={(cfg) => {
           setSupabaseConfig(cfg);
@@ -2315,7 +2408,16 @@ export default function App() {
         onSave={(nums) => {
           setWeeklyLessons(nums);
           saveWeeklyLessons(nums);
-          addToast('Đã cập nhật danh sách Bài học trong tuần!', 'success');
+          void realtimeService.saveWeeklyLessonsToSupabase(nums).then((res) => {
+            if (res.error) {
+              addToast(
+                `Đã lưu trên máy nhưng chưa đồng bộ được lên máy chủ (${res.error}). Hãy kiểm tra đăng nhập Admin!`,
+                'error'
+              );
+            } else {
+              addToast('Đã cập nhật & đồng bộ Bài học trong tuần cho tất cả giáo viên!', 'success');
+            }
+          });
         }}
       />
 
@@ -2326,8 +2428,16 @@ export default function App() {
         onSave={(next) => {
           setSchedules(next);
           saveWeeklySchedule(next);
-          void realtimeService.saveWeeklyScheduleToSupabase(next, currentAccount.id);
-          addToast('Đã cập nhật Lịch dạy tuần!', 'success');
+          void realtimeService.saveWeeklyScheduleToSupabase(next, currentAccount.id).then((res) => {
+            if (res.error) {
+              addToast(
+                `Đã lưu lịch trên máy nhưng lỗi đồng bộ máy chủ (${res.error}).`,
+                'error'
+              );
+            } else {
+              addToast('Đã cập nhật & đồng bộ Lịch dạy tuần cho tất cả giáo viên!', 'success');
+            }
+          });
         }}
       />
 

@@ -28,7 +28,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
       <button
         type="button"
         onClick={handleTrigger}
-        title={isInstallable ? 'Cài đặt SPARKLE thành ứng dụng' : 'Hướng dẫn cài đặt ứng dụng PWA'}
+        title={isInstallable ? 'Cài đặt ứng dụng Toán 6' : 'Hướng dẫn cài đặt ứng dụng PWA'}
         className={
           variant === 'header'
             ? 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#FFD233] hover:bg-[#FFE066] text-[#0C2332] border-2 border-[#071E12] shadow-[2px_2px_0px_#071E12] text-xs font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer'
@@ -51,7 +51,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="text-lg font-extrabold text-[#0C2332]">
-                  Cài đặt SPARKLE thành ứng dụng
+                  Cài đặt ứng dụng Toán 6
                 </h3>
                 <p className="mt-1 text-xs text-[#3E4C59]">
                   Chạy toàn màn hình và giảng dạy Toán 6 ngay cả khi ngoại tuyến.

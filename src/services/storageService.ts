@@ -380,28 +380,24 @@ export function saveAccounts(accounts: UserAccount[]): void {
 }
 
 export function loadAuthState(): AuthState {
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.teacherId) {
-        return {
-          teacherId: parsed.teacherId,
-          authenticated: !!parsed.authenticated,
-          email: parsed.email || undefined,
-          isSupabaseSession: !!parsed.isSupabaseSession,
-        };
-      }
-    }
-  } catch {
-    // Ignore
-  }
-  return { teacherId: 'admin_sparkle', authenticated: true };
+  return { teacherId: '', authenticated: false, isSupabaseSession: false };
 }
 
 export function saveAuthState(auth: AuthState): void {
   try {
+    if (!auth.authenticated || !auth.isSupabaseSession) {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      return;
+    }
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
+  } catch {
+    // Ignore
+  }
+}
+
+export function clearAuthState(): void {
+  try {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
   } catch {
     // Ignore
   }
@@ -668,6 +664,31 @@ export interface RealtimePayload {
   payload?: unknown;
 }
 
+export const WEEKLY_LESSONS_RECORD_ID = '__sparkle_weekly_lessons__';
+
+function parseWeeklyLessonsFromDbRow(row: DbRecord | null | undefined): number[] | null {
+  if (!row) return null;
+  const raw = String(row.file_url ?? '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const clean = parsed
+        .map((n) => Number(n))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (clean.length > 0) return Array.from(new Set(clean));
+    }
+  } catch {
+    // Fallback comma-separated format
+    const clean = raw
+      .split(/[^0-9]+/)
+      .map((s) => Number(s))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    if (clean.length > 0) return Array.from(new Set(clean));
+  }
+  return null;
+}
+
 export interface SupabaseSyncBundle {
   materials?: MaterialItem[];
   exercises?: ExerciseItem[];
@@ -676,6 +697,7 @@ export interface SupabaseSyncBundle {
   submissions?: Submission[];
   accounts?: UserAccount[];
   schedules?: WeeklyScheduleMap;
+  weeklyLessons?: number[];
   syncedAt: string;
 }
 
@@ -685,6 +707,7 @@ export interface AdminRealtimeCallbacks {
   onSubmissionChange?: (eventType: string, row: Submission | null, oldId?: string) => void;
   onExerciseChange?: (eventType: string, row: ExerciseItem | null, oldId?: string) => void;
   onMaterialChange?: (eventType: string, row: MaterialItem | null, oldId?: string) => void;
+  onWeeklyLessonsChange?: (nums: number[]) => void;
   onScheduleChange?: () => void;
   onBroadcastEvent?: (eventType: string, payload: Record<string, unknown>) => void;
   onStatusChange?: (status: string) => void;
@@ -921,7 +944,17 @@ class SparkleRealtimeService {
       }
 
       if (!matsRes.error && Array.isArray(matsRes.data)) {
-        bundle.materials = matsRes.data.map((m) => mapMaterialRow(m as DbRecord));
+        const regularMats: MaterialItem[] = [];
+        matsRes.data.forEach((m) => {
+          const rec = m as DbRecord;
+          if (String(rec.id || '') === WEEKLY_LESSONS_RECORD_ID) {
+            const parsedNums = parseWeeklyLessonsFromDbRow(rec);
+            if (parsedNums) bundle.weeklyLessons = parsedNums;
+          } else {
+            regularMats.push(mapMaterialRow(rec));
+          }
+        });
+        bundle.materials = regularMats;
       }
 
       if (!profRes.error && Array.isArray(profRes.data) && profRes.data.length > 0) {
@@ -976,7 +1009,11 @@ class SparkleRealtimeService {
 
   async syncCurriculumContentFromSupabase(
     force = false
-  ): Promise<{ materials?: MaterialItem[]; exercises?: ExerciseItem[] } | null> {
+  ): Promise<{
+    materials?: MaterialItem[];
+    exercises?: ExerciseItem[];
+    weeklyLessons?: number[];
+  } | null> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
     if (!force && this.lastContentSyncAt && Date.now() - this.lastContentSyncAt < 8000) {
       return null;
@@ -999,14 +1036,28 @@ class SparkleRealtimeService {
           ),
       ]);
 
-      const result: { materials?: MaterialItem[]; exercises?: ExerciseItem[] } = {};
+      const result: {
+        materials?: MaterialItem[];
+        exercises?: ExerciseItem[];
+        weeklyLessons?: number[];
+      } = {};
       if (!matsRes.error && Array.isArray(matsRes.data)) {
-        result.materials = matsRes.data.map((m) => mapMaterialRow(m as DbRecord));
+        const regularMats: MaterialItem[] = [];
+        matsRes.data.forEach((m) => {
+          const rec = m as DbRecord;
+          if (String(rec.id || '') === WEEKLY_LESSONS_RECORD_ID) {
+            const parsedNums = parseWeeklyLessonsFromDbRow(rec);
+            if (parsedNums) result.weeklyLessons = parsedNums;
+          } else {
+            regularMats.push(mapMaterialRow(rec));
+          }
+        });
+        result.materials = regularMats;
       }
       if (!exRes.error && Array.isArray(exRes.data)) {
         result.exercises = exRes.data.map((ex) => mapExerciseRow(ex as DbRecord));
       }
-      if (result.materials || result.exercises) {
+      if (result.materials || result.exercises || result.weeklyLessons) {
         dailyBandwidthGuard.recordTraffic(
           'db',
           dailyBandwidthGuard.estimatePayloadBytes(result, false),
@@ -1152,7 +1203,9 @@ class SparkleRealtimeService {
         .select('*')
         .eq('lesson_id', lessonId);
       if (!error && Array.isArray(data)) {
-        return data.map((m) => mapMaterialRow(m as DbRecord));
+        return data
+          .filter((m) => String((m as DbRecord).id || '') !== WEEKLY_LESSONS_RECORD_ID)
+          .map((m) => mapMaterialRow(m as DbRecord));
       }
     } catch {
       // Fallback
@@ -1442,16 +1495,70 @@ class SparkleRealtimeService {
     return null;
   }
 
+  async saveWeeklyLessonsToSupabase(nums: number[]): Promise<{ error?: string }> {
+    const clean = Array.from(
+      new Set(nums.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0))
+    );
+    const client = this.getSupabaseClient();
+    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { error: 'Thiết bị đang ngoại tuyến hoặc chưa kết nối Supabase.' };
+    }
+    const nowIso = new Date().toISOString();
+    try {
+      let { error } = await client.from('lesson_materials').upsert(
+        {
+          id: WEEKLY_LESSONS_RECORD_ID,
+          lesson_id: 'lesson-48',
+          material_type: 'lecture',
+          file_name: WEEKLY_LESSONS_RECORD_ID,
+          file_type: 'config',
+          file_url: JSON.stringify(clean),
+          storage_path: null,
+          updated_at: nowIso,
+        },
+        { onConflict: 'id' }
+      );
+      if (error) {
+        const retry = await client.from('lesson_materials').upsert(
+          {
+            id: WEEKLY_LESSONS_RECORD_ID,
+            lesson_id: 'lesson-48',
+            material_type: 'lecture',
+            file_name: WEEKLY_LESSONS_RECORD_ID,
+            file_type: 'config',
+            file_url: JSON.stringify(clean),
+            storage_path: null,
+          },
+          { onConflict: 'id' }
+        );
+        error = retry.error;
+      }
+      if (error) return { error: error.message };
+      this.broadcastAdminEvent('DATA_SYNC', {
+        action: 'upsert',
+        table: 'weekly_lessons',
+        weeklyLessons: clean,
+        ts: Date.now(),
+      });
+      return {};
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : 'Lỗi lưu Bài học trong tuần' };
+    }
+  }
+
   async saveWeeklyScheduleToSupabase(
     schedule: WeeklyScheduleMap,
     updatedBy?: string | null
   ): Promise<{ error?: string }> {
     const client = this.getSupabaseClient();
-    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) return {};
+    if (!client || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { error: 'Thiết bị đang ngoại tuyến hoặc chưa kết nối Supabase.' };
+    }
     try {
+      const normalized = normalizeWeeklySchedule(schedule);
       const rows = [0, 1, 2, 3, 4, 5, 6].map((d) => ({
         day_of_week: d,
-        slots: Array.isArray(schedule[d]) ? schedule[d] : [],
+        slots: Array.isArray(normalized[d]) ? normalized[d] : [],
         updated_by: updatedBy || null,
         updated_at: new Date().toISOString(),
       }));
@@ -1459,6 +1566,12 @@ class SparkleRealtimeService {
         .from('weekly_schedules')
         .upsert(rows, { onConflict: 'day_of_week' });
       if (error) return { error: error.message };
+      this.broadcastAdminEvent('DATA_SYNC', {
+        action: 'upsert',
+        table: 'weekly_schedules',
+        schedules: normalized,
+        ts: Date.now(),
+      });
       return {};
     } catch (e) {
       return { error: e instanceof Error ? e.message : 'Lỗi lưu lịch dạy' };
@@ -1484,7 +1597,10 @@ class SparkleRealtimeService {
         client.from('profiles').select('*').eq('id', user.id).single(),
         client.from('user_roles').select('role').eq('user_id', user.id).single(),
       ]);
-      if (!profile || profile.status === 'locked' || !roleRow) return null;
+      if (!profile || profile.status === 'locked' || !roleRow) {
+        await client.auth.signOut().catch(() => {});
+        return null;
+      }
       const fullName = String(profile.full_name || user.email || 'Giáo viên');
       const initials = String(
         profile.avatar_initials || fullName.slice(0, 2).toUpperCase()
@@ -1510,21 +1626,41 @@ class SparkleRealtimeService {
     password: string
   ): Promise<{ ok: boolean; account?: UserAccount; email?: string; error?: string }> {
     const client = this.getSupabaseClient();
-    if (!client) return { ok: false, error: 'Chưa kết nối Supabase.' };
+    if (!client) return { ok: false, error: 'Chưa kết nối được máy chủ xác thực.' };
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return { ok: false, error: 'Vui lòng nhập đầy đủ email và mật khẩu.' };
+    }
     try {
       const { data, error } = await client.auth.signInWithPassword({
-        email: email.trim(),
+        email: cleanEmail,
         password,
       });
       if (error || !data.user) {
+        const rawMsg = (error?.message || '').toLowerCase();
+        if (rawMsg.includes('invalid login credentials')) {
+          return {
+            ok: false,
+            error: 'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.',
+          };
+        }
+        if (rawMsg.includes('email not confirmed')) {
+          return { ok: false, error: 'Tài khoản email chưa được xác thực.' };
+        }
+        if (rawMsg.includes('too many requests')) {
+          return {
+            ok: false,
+            error: 'Thử đăng nhập quá nhiều lần. Vui lòng đợi một chút rồi thử lại.',
+          };
+        }
         return { ok: false, error: error?.message || 'Đăng nhập thất bại.' };
       }
       const resolved = await this.getSupabaseSessionProfile();
       if (!resolved) {
-        await client.auth.signOut();
+        await client.auth.signOut().catch(() => {});
         return {
           ok: false,
-          error: 'Tài khoản đã bị khóa hoặc chưa được Admin cấp quyền trên Supabase.',
+          error: 'Tài khoản đã bị khóa hoặc chưa được Quản trị viên cấp quyền truy cập.',
         };
       }
       await this.logActivity(
@@ -1542,6 +1678,7 @@ class SparkleRealtimeService {
   }
 
   async signOutSupabase(): Promise<void> {
+    clearAuthState();
     const client = this.getSupabaseClient();
     if (!client) return;
     try {
@@ -1549,6 +1686,33 @@ class SparkleRealtimeService {
     } catch {
       // Ignore
     }
+  }
+
+  subscribeSupabaseAuthChange(callbacks: {
+    onSignedOut: () => void;
+    onSignedIn?: (profile: { account: UserAccount; email?: string }) => void;
+  }): () => void {
+    const client = this.getSupabaseClient();
+    if (!client) return () => {};
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        clearAuthState();
+        callbacks.onSignedOut();
+      } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        void this.getSupabaseSessionProfile().then((prof) => {
+          if (prof) {
+            callbacks.onSignedIn?.(prof);
+          } else {
+            callbacks.onSignedOut();
+          }
+        });
+      }
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
   }
 
   async fetchTeachersList(): Promise<{ rows: SupabaseTeacherRow[]; error?: string }> {
@@ -1715,14 +1879,23 @@ class SparkleRealtimeService {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'lesson_materials' },
         (payload) => {
+          const newRec = payload.new as DbRecord | null;
           const oldId = (payload.old as DbRecord | null)?.id
             ? String((payload.old as DbRecord).id)
             : undefined;
+          const recId = String(newRec?.id || oldId || '');
+          if (recId === WEEKLY_LESSONS_RECORD_ID) {
+            const parsedNums = parseWeeklyLessonsFromDbRow(newRec);
+            if (parsedNums) {
+              callbacks.onWeeklyLessonsChange?.(parsedNums);
+            }
+            return;
+          }
           const mapped =
             payload.eventType === 'DELETE'
               ? null
-              : payload.new
-              ? mapMaterialRow(payload.new as DbRecord)
+              : newRec
+              ? mapMaterialRow(newRec)
               : null;
           callbacks.onMaterialChange?.(payload.eventType, mapped, oldId);
         }
