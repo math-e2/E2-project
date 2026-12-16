@@ -164,6 +164,11 @@ export default function App() {
     participantsRef.current = appState.participants;
   }, [appState.participants]);
 
+  const practiceRoomsRef = useRef<Record<string, PracticeRoom>>(appState.practiceRooms);
+  useEffect(() => {
+    practiceRoomsRef.current = appState.practiceRooms;
+  }, [appState.practiceRooms]);
+
   const isStudentModeRef = useRef<boolean>(studentRoomCode !== null);
   isStudentModeRef.current = studentRoomCode !== null;
 
@@ -948,7 +953,7 @@ export default function App() {
       if (document.visibilityState === 'visible') {
         void syncCurriculumContent(false);
       }
-    }, 20_000);
+    }, 60_000);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
@@ -958,7 +963,13 @@ export default function App() {
 
   const syncRoomParticipantsFromServer = useCallback(
     (roomId: string) => {
-      void realtimeService.syncSingleRoomData(roomId).then((res) => {
+      const currentRoom = practiceRoomsRef.current[roomId];
+      const openedMs = currentRoom?.openedAt ? Date.parse(currentRoom.openedAt) : NaN;
+      const sinceIso = Number.isFinite(openedMs)
+        ? new Date(openedMs - 60_000).toISOString()
+        : undefined;
+
+      void realtimeService.syncSingleRoomData(roomId, sinceIso).then((res) => {
         if (!res) return;
         updateAppState((prev) => {
           const targetRoom = prev.practiceRooms[roomId];
@@ -998,10 +1009,18 @@ export default function App() {
           });
 
           const othersSubs = prev.submissions.filter((s) => s.roomId !== roomId);
+          const roomSubMap = new Map<string, Submission>();
+          if (sinceIso) {
+            prev.submissions
+              .filter((s) => s.roomId === roomId)
+              .forEach((s) => roomSubMap.set(s.id, s));
+          }
+          res.submissions.forEach((s) => roomSubMap.set(s.id, s));
+
           return {
             ...prev,
             participants: [...othersParts, ...Array.from(mergedById.values())],
-            submissions: [...othersSubs, ...res.submissions],
+            submissions: [...othersSubs, ...Array.from(roomSubMap.values())],
           };
         }, false);
       });
@@ -1026,7 +1045,7 @@ export default function App() {
         if (document.visibilityState === 'visible') {
           syncRoomParticipantsFromServer(roomId);
         }
-      }, 10_000);
+      }, 45_000);
     },
     [handleLiveStudentBroadcast, syncRoomParticipantsFromServer]
   );

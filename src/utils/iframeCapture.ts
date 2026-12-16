@@ -318,10 +318,11 @@ export function encodeCanvasCompressed(
 ): CaptureResult | null {
   if (!source || source.width <= 0 || source.height <= 0) return null;
 
-  // Grid mode: max 420x260 (~8-15 KB); Zoom mode: max 880x540 (~22-40 KB)
-  const maxWidth = tier === 'zoom' ? 880 : 420;
-  const maxHeight = tier === 'zoom' ? 540 : 260;
-  const targetMaxBytes = tier === 'zoom' ? 44_000 : 17_500;
+  // Grid mode: max 380x236 (~7-12 KB); Zoom mode: max 800x490 (~18-32 KB)
+  // Sized for 3 teachers × 10 students/day (max 300 student-sessions/month) within 5 GB Free Plan Egress
+  const maxWidth = tier === 'zoom' ? 800 : 380;
+  const maxHeight = tier === 'zoom' ? 490 : 236;
+  const targetMaxBytes = tier === 'zoom' ? 32_000 : 12_500;
 
   const ratio = Math.min(1, maxWidth / source.width, maxHeight / source.height);
   const targetW = Math.max(1, Math.round(source.width * ratio));
@@ -343,11 +344,11 @@ export function encodeCanvasCompressed(
   const qualitySteps =
     tier === 'zoom'
       ? useWebp
-        ? [0.72, 0.58, 0.46]
-        : [0.68, 0.55, 0.44]
+        ? [0.66, 0.54, 0.42]
+        : [0.62, 0.5, 0.4]
       : useWebp
-      ? [0.64, 0.5, 0.38]
-      : [0.58, 0.46, 0.36];
+      ? [0.58, 0.46, 0.36]
+      : [0.54, 0.42, 0.34];
 
   let dataUrl = '';
   for (const q of qualitySteps) {
@@ -363,7 +364,7 @@ export function encodeCanvasCompressed(
   };
 }
 
-export async function compressPhotoFileToWebp(file: File, maxDim = 720): Promise<string> {
+export async function compressPhotoFileToWebp(file: File, maxDim = 680): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Không thể đọc ảnh'));
@@ -395,9 +396,9 @@ export async function compressPhotoFileToWebp(file: File, maxDim = 720): Promise
 
         const useWebp = supportsWebpEncoding();
         const mime = useWebp ? 'image/webp' : 'image/jpeg';
-        let dataUrl = canvas.toDataURL(mime, useWebp ? 0.74 : 0.72);
-        if (dataUrl.length > 65_000) {
-          dataUrl = canvas.toDataURL(mime, 0.56);
+        let dataUrl = canvas.toDataURL(mime, useWebp ? 0.68 : 0.66);
+        if (dataUrl.length > 48_000) {
+          dataUrl = canvas.toDataURL(mime, 0.5);
         }
         resolve(dataUrl);
       };

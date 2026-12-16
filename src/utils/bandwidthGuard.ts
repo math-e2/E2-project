@@ -1,9 +1,26 @@
-export const DEFAULT_DAILY_CAP_BYTES = Math.round(0.15 * 1024 * 1024 * 1024); // 0.15 GB = 161,061,274 bytes (~153.6 MB/day -> ~4.5 GB/month < 5 GB)
-export const ECONOMY_THRESHOLD_RATIO = 0.85;
+// Supabase Free Plan monthly quotas (aligned with dashboard limits)
+export const SUPABASE_FREE_EGRESS_GB = 5;
+export const SUPABASE_FREE_MESSAGES_MONTHLY = 2_000_000;
+export const SUPABASE_FREE_PEAK_CONNECTIONS = 200;
+
+// Target classroom workload: 3 teachers/day × 10 students/teacher, max 300 student-sessions/month
+export const TARGET_DAILY_TEACHERS = 3;
+export const TARGET_STUDENTS_PER_TEACHER = 10;
+export const TARGET_PEAK_CONNECTIONS =
+  TARGET_DAILY_TEACHERS * (1 + TARGET_STUDENTS_PER_TEACHER); // 33 / 200 (16.5%)
+export const TARGET_MONTHLY_STUDENTS = 300;
+
+// Safe per-teacher daily cap: 45 MB/GV/ngày × 3 GV = 135 MB/ngày (~4.0 GB/tháng < 5 GB Free Plan)
+export const DEFAULT_DAILY_CAP_MB = 45;
+export const DEFAULT_DAILY_CAP_BYTES = DEFAULT_DAILY_CAP_MB * 1024 * 1024;
+// Safe per-teacher daily Realtime message cap: 15,000 msg/GV/ngày × 3 GV × 30 ngày = 1.35M < 2M
+export const DEFAULT_DAILY_MSG_CAP = 15_000;
+
+export const ECONOMY_THRESHOLD_RATIO = 0.8;
 export const JSON_ENVELOPE_OVERHEAD_BYTES = 600;
 
-const STORAGE_KEY = 'sparkle_daily_bandwidth_guard_v1';
-const CAP_STORAGE_KEY = 'sparkle_daily_bandwidth_cap_gb_v1';
+const STORAGE_KEY = 'sparkle_daily_bandwidth_guard_v2';
+const CAP_STORAGE_KEY = 'sparkle_daily_bandwidth_cap_mb_v2';
 
 export type BandwidthCategory = 'frame' | 'signal' | 'db' | 'photo';
 
@@ -27,10 +44,18 @@ export interface DailyBandwidthState {
 export interface BandwidthSnapshot extends DailyBandwidthState {
   ratio: number;
   percent: number;
+  realtimeMessagesToday: number;
+  dailyMsgCap: number;
+  messageRatio: number;
+  messagePercent: number;
   economyMode: boolean;
   hardCapReached: boolean;
   remainingBytes: number;
-  estimatedMonthlyGb: number;
+  estimatedMonthlyGb: number; // This teacher × 30 days
+  estimatedSystemMonthlyGb: number; // 3 teachers × 30 days
+  estimatedSystemMonthlyMessages: number; // 3 teachers × 30 days
+  estimated300StudentsGb: number; // Extrapolated for 300 student-sessions/month
+  peakConnectionsTarget: number;
 }
 
 function getTodayDateKey(): string {
@@ -45,9 +70,9 @@ function loadCapBytes(): number {
   try {
     const raw = localStorage.getItem(CAP_STORAGE_KEY);
     if (raw) {
-      const gb = Number(raw);
-      if (Number.isFinite(gb) && gb >= 0.05 && gb <= 0.16) {
-        return Math.round(gb * 1024 * 1024 * 1024);
+      const mb = Number(raw);
+      if (Number.isFinite(mb) && mb >= 25 && mb <= 155) {
+        return Math.round(mb * 1024 * 1024);
       }
     }
   } catch {
@@ -142,19 +167,48 @@ class DailyBandwidthGuard {
     const cap = Math.max(1, this.state.dailyCapBytes);
     const ratio = this.state.totalBytes / cap;
     const percent = Math.min(100, Math.round(ratio * 1000) / 10);
-    const economyMode = this.state.manualEconomyMode || ratio >= ECONOMY_THRESHOLD_RATIO;
-    const hardCapReached = ratio >= 1;
+
+    // Each realtime send/receive counts toward Supabase's 2M/month Realtime Messages quota
+    const realtimeMessagesToday =
+      this.state.frameCount + this.state.signalCount + this.state.photoCount;
+    const dailyMsgCap = DEFAULT_DAILY_MSG_CAP;
+    const messageRatio = realtimeMessagesToday / dailyMsgCap;
+    const messagePercent = Math.min(100, Math.round(messageRatio * 1000) / 10);
+
+    const economyMode =
+      this.state.manualEconomyMode ||
+      ratio >= ECONOMY_THRESHOLD_RATIO ||
+      messageRatio >= ECONOMY_THRESHOLD_RATIO;
+    const hardCapReached = ratio >= 1 || messageRatio >= 1;
     const remainingBytes = Math.max(0, cap - this.state.totalBytes);
-    const estimatedMonthlyGb = (this.state.totalBytes * 30) / (1024 * 1024 * 1024);
+
+    const gbDivisor = 1024 * 1024 * 1024;
+    const estimatedMonthlyGb = (this.state.totalBytes * 30) / gbDivisor;
+    const estimatedSystemMonthlyGb =
+      (this.state.totalBytes * TARGET_DAILY_TEACHERS * 30) / gbDivisor;
+    const estimatedSystemMonthlyMessages =
+      realtimeMessagesToday * TARGET_DAILY_TEACHERS * 30;
+    // 1 teacher handles ~10 students/day; 300 student-sessions/month = 30 teacher-class-sessions
+    const estimated300StudentsGb =
+      (this.state.totalBytes * (TARGET_MONTHLY_STUDENTS / TARGET_STUDENTS_PER_TEACHER)) /
+      gbDivisor;
 
     return {
       ...this.state,
       ratio,
       percent,
+      realtimeMessagesToday,
+      dailyMsgCap,
+      messageRatio,
+      messagePercent,
       economyMode,
       hardCapReached,
       remainingBytes,
       estimatedMonthlyGb,
+      estimatedSystemMonthlyGb,
+      estimatedSystemMonthlyMessages,
+      estimated300StudentsGb,
+      peakConnectionsTarget: TARGET_PEAK_CONNECTIONS,
     };
   }
 
@@ -195,8 +249,9 @@ class DailyBandwidthGuard {
     includeEnvelope = true
   ): BandwidthSnapshot {
     this.ensureToday();
-    const prevEconomy = this.isEconomyMode();
-    const bytes = Math.max(0, Math.round(payloadBytes)) + (includeEnvelope ? JSON_ENVELOPE_OVERHEAD_BYTES : 0);
+    const bytes =
+      Math.max(0, Math.round(payloadBytes)) +
+      (includeEnvelope ? JSON_ENVELOPE_OVERHEAD_BYTES : 0);
 
     this.state.totalBytes += bytes;
     if (category === 'frame') {
@@ -215,12 +270,7 @@ class DailyBandwidthGuard {
 
     this.schedulePersist();
     this.emit();
-
-    const nextSnap = this.getSnapshot();
-    if (!prevEconomy && nextSnap.economyMode) {
-      // Transitioned into economy mode automatically at >= 85%
-    }
-    return nextSnap;
+    return this.getSnapshot();
   }
 
   recordSkippedFrame(reason: 'duplicate' | 'webrtc'): void {
@@ -241,9 +291,9 @@ class DailyBandwidthGuard {
     this.emit();
   }
 
-  setDailyCapGb(gb: number): void {
-    const clamped = Math.min(0.16, Math.max(0.05, Number(gb) || 0.15));
-    const bytes = Math.round(clamped * 1024 * 1024 * 1024);
+  setDailyCapMb(mb: number): void {
+    const clamped = Math.min(155, Math.max(25, Math.round(Number(mb) || DEFAULT_DAILY_CAP_MB)));
+    const bytes = clamped * 1024 * 1024;
     this.state.dailyCapBytes = bytes;
     try {
       localStorage.setItem(CAP_STORAGE_KEY, String(clamped));
@@ -252,6 +302,10 @@ class DailyBandwidthGuard {
     }
     this.schedulePersist();
     this.emit();
+  }
+
+  setDailyCapGb(gb: number): void {
+    this.setDailyCapMb(Math.round((Number(gb) || 0.045) * 1024));
   }
 
   resetToday(): void {

@@ -1058,7 +1058,7 @@ class SparkleRealtimeService {
     schedules?: WeeklyScheduleMap;
   } | null> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
-    if (!force && this.lastContentSyncAt && Date.now() - this.lastContentSyncAt < 8000) {
+    if (!force && this.lastContentSyncAt && Date.now() - this.lastContentSyncAt < 15_000) {
       return null;
     }
     const client = this.getSupabaseClient();
@@ -1139,25 +1139,47 @@ class SparkleRealtimeService {
   }
 
   async syncSingleRoomData(
-    roomId: string
+    roomId: string,
+    sinceIso?: string
   ): Promise<{ participants: Participant[]; submissions: Submission[] } | null> {
     const client = this.getSupabaseClient();
     if (!client || !roomId) return null;
     try {
-      const [partsRes, subsRes] = await Promise.all([
-        client.from('room_participants').select('*').eq('room_id', roomId),
-        client.from('student_submissions').select('*').eq('room_id', roomId),
-      ]);
-      return {
-        participants:
-          !partsRes.error && Array.isArray(partsRes.data)
-            ? partsRes.data.map((p) => mapParticipantRow(p as DbRecord))
-            : [],
-        submissions:
-          !subsRes.error && Array.isArray(subsRes.data)
-            ? subsRes.data.map((s) => mapSubmissionRow(s as DbRecord))
-            : [],
-      };
+      const partsQuery = client
+        .from('room_participants')
+        .select(
+          'id, room_id, student_id, student_name, session_token_hash, status, joined_at, last_seen_at, removed_at'
+        )
+        .eq('room_id', roomId)
+        .neq('status', 'removed');
+
+      let subsQuery = client
+        .from('student_submissions')
+        .select(
+          'id, room_id, student_id, exercise_id, answer_data, auto_score, teacher_score, teacher_feedback, submitted_at, graded_at, graded_by, status'
+        )
+        .eq('room_id', roomId);
+      if (sinceIso) {
+        subsQuery = subsQuery.gte('submitted_at', sinceIso);
+      }
+
+      const [partsRes, subsRes] = await Promise.all([partsQuery, subsQuery]);
+      const participants =
+        !partsRes.error && Array.isArray(partsRes.data)
+          ? partsRes.data.map((p) => mapParticipantRow(p as DbRecord))
+          : [];
+      const submissions =
+        !subsRes.error && Array.isArray(subsRes.data)
+          ? subsRes.data.map((s) => mapSubmissionRow(s as DbRecord))
+          : [];
+
+      dailyBandwidthGuard.recordTraffic(
+        'db',
+        dailyBandwidthGuard.estimatePayloadBytes({ participants, submissions }, false),
+        true
+      );
+
+      return { participants, submissions };
     } catch {
       return null;
     }

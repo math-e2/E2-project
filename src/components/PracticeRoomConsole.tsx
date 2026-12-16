@@ -504,10 +504,13 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <BandwidthMonitorButton
-                variant="room"
-                onEconomyModeChange={(eco) => realtimeService.sendRoomEconomyMode(room.id, eco)}
-              />
+              {isAdmin && (
+                <BandwidthMonitorButton
+                  variant="room"
+                  canOpen={true}
+                  onEconomyModeChange={(eco) => realtimeService.sendRoomEconomyMode(room.id, eco)}
+                />
+              )}
 
               {onRequestSyncStudents && (
                 <button
@@ -1050,7 +1053,7 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
                 <div>
                   <div className="text-[11px] font-extrabold text-[#D9480F]">
                     QUAN SÁT HỌC SINH TRỰC TIẾP ·{' '}
-                    {zoomWebRtcStream ? 'WebRTC P2P (0 Data)' : 'Phóng to 880×540 WebP (4s/lần)'}
+                    {zoomWebRtcStream ? 'WebRTC P2P (0 Data)' : 'Phóng to 800×490 WebP (5s/lần)'}
                   </div>
                   <h4 className="text-lg font-extrabold text-[#0F2942]">
                     {zoomStudent.studentName}
@@ -1092,7 +1095,7 @@ export const PracticeRoomConsole: React.FC<PracticeRoomConsoleProps> = ({
                 zoomHtmlShot && (
                   <div className="rounded-2xl border-2 border-[#071E12] bg-white overflow-hidden">
                     <div className="px-3 py-1.5 bg-[#E6F2FA] border-b border-[#071E12]/20 text-xs font-extrabold text-[#0F2942]">
-                      Màn hình bài tập HTML trực tiếp (Chế độ Phóng to 880×540 WebP · 4s/lần)
+                      Màn hình bài tập HTML trực tiếp (Chế độ Phóng to 800×490 WebP · 5s/lần)
                     </div>
                     <img
                       src={zoomHtmlShot}

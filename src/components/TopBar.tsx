@@ -151,7 +151,9 @@ export const TopBar: React.FC<TopBarProps> = ({
 
             {/* Right Controls */}
             <div className="flex items-center gap-2 shrink-0">
-              <BandwidthMonitorButton variant="header" />
+              {isAuthenticated && currentAccount.role === 'admin' && (
+                <BandwidthMonitorButton variant="header" canOpen={true} />
+              )}
               <PWAInstallButton variant="header" />
 
               {isAuthenticated ? (

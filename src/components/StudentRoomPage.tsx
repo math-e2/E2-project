@@ -89,9 +89,11 @@ function extractRoomCodeFromInput(raw: string): string {
   return trimmed.toUpperCase();
 }
 
-const GRID_CAPTURE_INTERVAL_MS = 20_000;
-const ZOOM_CAPTURE_INTERVAL_MS = 4_000;
-const LIGHTWEIGHT_STATUS_POLL_MS = 30_000;
+const GRID_CAPTURE_INTERVAL_MS = 25_000;
+const ZOOM_CAPTURE_INTERVAL_MS = 5_000;
+const MIN_GRID_IMAGE_GAP_MS = 15_000;
+const MIN_ZOOM_IMAGE_GAP_MS = 4_000;
+const LIGHTWEIGHT_STATUS_POLL_MS = 45_000;
 
 export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
   roomCode,
@@ -191,6 +193,8 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
   const latestLiveFieldsRef = useRef<Record<string, string>>({});
   const lastFrameFingerprintRef = useRef<string>('');
   const lastFieldsSignatureRef = useRef<string>('');
+  const lastImageFrameSentAtRef = useRef<number>(0);
+  const teacherWatchingRef = useRef<boolean>(true);
   const iframeDomCleanupRef = useRef<(() => void) | null>(null);
   const broadcasterRef = useRef<StudentWebRtcBroadcaster | null>(null);
   const [penColor, setPenColor] = useState('#0F2942');
@@ -590,7 +594,7 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
           return;
         }
 
-        // 2. Economy mode (>=85% daily cap or teacher toggle) -> pause preview images, still sync answers/fields
+        // 2. Economy mode (>=80% daily cap/messages or teacher toggle) -> pause preview images, still sync answers/fields
         const isEconomy = economyModeRef.current || !dailyBandwidthGuard.canSendPreviewFrame();
         if (isEconomy) {
           if (fieldsChanged || options?.forceFrame) {
@@ -605,7 +609,27 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
           return;
         }
 
-        // 3. Adaptive WebP capture: Grid 420x260 (~8-15KB) vs Zoom 880x540 (~22-40KB)
+        // 2b. Pause heavy image frames if teacher left the room or within minimum frame gap (still sync liveFields immediately)
+        const nowMs = Date.now();
+        const minImageGapMs = isZoomedRef.current ? MIN_ZOOM_IMAGE_GAP_MS : MIN_GRID_IMAGE_GAP_MS;
+        const skipHeavyImage =
+          !options?.forceFrame &&
+          (!teacherWatchingRef.current || nowMs - lastImageFrameSentAtRef.current < minImageGapMs);
+
+        if (skipHeavyImage) {
+          if (fieldsChanged) {
+            lastFieldsSignatureRef.current = fieldsSig;
+            realtimeService.sendStudentLiveProgress(
+              curRoom.id,
+              curPart.studentId,
+              basePayload,
+              true
+            );
+          }
+          return;
+        }
+
+        // 3. Adaptive WebP capture: Grid 380x236 (<=12.5KB) vs Zoom 800x490 (<=32KB)
         const tier = isZoomedRef.current ? 'zoom' : 'grid';
         const captured = await captureIframeDetailed(iframeRef.current, tier);
         const scratchCanvas = canvasRef.current;
@@ -631,6 +655,9 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
         if (captured?.dataUrl) {
           latestIframeSnapshotRef.current = captured.dataUrl;
           lastFrameFingerprintRef.current = captured.fingerprint;
+        }
+        if (captured?.dataUrl || compressedScratch) {
+          lastImageFrameSentAtRef.current = Date.now();
         }
         lastFieldsSignatureRef.current = fieldsSig;
 
@@ -719,11 +746,11 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
     };
   }, []);
 
-  // Adaptive periodic screen sync: 20s in Grid mode, 4s ONLY when teacher zooms in on this student
+  // Adaptive periodic screen sync: 25s in Grid mode, 5s ONLY when teacher zooms in on this student
   useEffect(() => {
     if (!room?.id || !activeParticipant?.studentId) return;
     if (isZoomedByTeacher) {
-      // Immediately send a sharp 880x540 frame when teacher opens Zoom modal
+      // Immediately send a sharp 800x490 frame when teacher opens Zoom modal
       void captureAndBroadcastLiveProgress('Giáo viên phóng to quan sát', { forceFrame: true });
     }
     const intervalMs = isZoomedByTeacher ? ZOOM_CAPTURE_INTERVAL_MS : GRID_CAPTURE_INTERVAL_MS;
@@ -905,11 +932,22 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
         } else if (eventType === 'ROOM_ECONOMY_MODE') {
           const eco = Boolean(payload?.economyMode);
           setRoomEconomyMode(eco || dailyBandwidthGuard.isEconomyMode());
+        } else if (eventType === 'TEACHER_WATCH_ROOM') {
+          const watching = payload?.active !== false;
+          teacherWatchingRef.current = watching;
+          if (watching && stuId && activeParticipantRef.current) {
+            if (broadcasterRef.current?.isActive()) {
+              void broadcasterRef.current.createOffer();
+            } else {
+              void captureAndBroadcastLiveProgress('Đồng bộ màn hình cho GV', { forceFrame: true });
+            }
+          }
         } else if (
-          (eventType === 'TEACHER_SYNC_REQUEST' || eventType === 'TEACHER_WATCH_ROOM') &&
+          eventType === 'TEACHER_SYNC_REQUEST' &&
           stuId &&
           activeParticipantRef.current
         ) {
+          teacherWatchingRef.current = true;
           if (broadcasterRef.current?.isActive()) {
             void broadcasterRef.current.createOffer();
           } else {
@@ -919,7 +957,7 @@ export const StudentRoomPage: React.FC<StudentRoomPageProps> = ({
       },
     });
 
-    // Lightweight 30s fallback poll (status, allow_rejoin, room_code, opened_at)
+    // Lightweight 45s fallback poll (status, allow_rejoin, room_code, opened_at)
     const pollId = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       void realtimeService.fetchRoomStatusLightweight(roomId, true).then((latest) => {
