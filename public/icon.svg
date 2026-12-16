@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0F2942"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="url(#bgGrad)"/>
+  <g transform="translate(88, 96)">
+    <rect x="8" y="138" width="76" height="26" rx="13" transform="rotate(6 8 138)" fill="#38BDF8"/>
+    <rect x="20" y="84" width="72" height="24" rx="12" transform="rotate(28 20 84)" fill="#FFFFFF"/>
+    <rect x="60" y="42" width="82" height="26" rx="13" transform="rotate(47 60 42)" fill="#F97316"/>
+    <rect x="118" y="16" width="76" height="24" rx="12" transform="rotate(66 118 16)" fill="#FFFFFF"/>
+    <rect x="176" y="10" width="78" height="26" rx="13" transform="rotate(86 176 10)" fill="#38BDF8"/>
+    <path d="M126 176C126 142 154 114 188 114H244C278 114 306 142 306 176C306 202 288 225 262 234L226 246C208 252 196 266 196 284V296H136V276C136 238 160 206 196 194L232 182C242 178 248 171 248 163C248 154 240 148 228 148H188C174 148 164 159 164 176H126Z" fill="#FFFFFF" opacity="0.95"/>
+    <circle cx="166" cy="336" r="24" fill="#F97316"/>
+  </g>
+  <defs>
+    <linearGradient id="bgGrad" x1="24" y1="24" x2="488" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#133454"/>
+      <stop offset="100%" stop-color="#091D32"/>
+    </linearGradient>
+  </defs>
+</svg>

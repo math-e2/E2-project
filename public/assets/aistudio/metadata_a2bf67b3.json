@@ -1,0 +1,6 @@
+{
+  "name": "Spark Education - SPARKLE",
+  "description": "Ứng dụng quản lý bài giảng Toán 6, Thư viện học liệu và Practice Room trực tuyến cho giáo viên và học sinh Spark Education.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
