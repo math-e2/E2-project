@@ -34,6 +34,8 @@ interface OverviewPageProps {
   onSelectTab: (tab: ActiveTab) => void;
   onEditWeeklyLessons: () => void;
   onEditSchedule: () => void;
+  onSyncClassIn?: () => Promise<void>;
+  syncingClassIn?: boolean;
   onJoinStudentRoomCode: (code: string) => void;
   onRefreshRooms: () => void;
   onToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -49,6 +51,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   onSelectTab: _onSelectTab,
   onEditWeeklyLessons,
   onEditSchedule,
+  onSyncClassIn,
+  syncingClassIn,
   onJoinStudentRoomCode,
   onRefreshRooms,
   onToast,
@@ -357,6 +361,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
         schedules={schedules}
         isAdmin={isAdmin}
         onEditSchedule={onEditSchedule}
+        onSyncClassIn={onSyncClassIn}
+        syncingClassIn={syncingClassIn}
+        onToast={onToast}
       />
     </div>
   );

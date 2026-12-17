@@ -26,7 +26,6 @@ import {
 import {
   UDSC_SECTIONS,
   getBaseRoomKey,
-  getBuiltinMaterialsForLesson,
   getFormatBadgeMeta,
   getMaterialSectionKey,
   getSectionItem,
@@ -231,7 +230,6 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
   };
 
   const currentSection = getSectionItem(activeSectionKey);
-  const builtinMaterials = useMemo(() => getBuiltinMaterialsForLesson(lesson), [lesson]);
 
   const sidebarVisible = sidebarPinned || sidebarHovered;
 
@@ -301,13 +299,13 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
       ).length;
     }
     const keys = item.includeSectionKeys ? item.includeSectionKeys : [item.key];
-    const userCount = appState.materials.filter(
-      (m) => m.lessonId === lesson.id && keys.includes(getMaterialSectionKey(m))
+    return appState.materials.filter(
+      (m) =>
+        m.lessonId === lesson.id &&
+        m.sourceType !== 'builtin' &&
+        !m.id.startsWith('builtin-slide-') &&
+        keys.includes(getMaterialSectionKey(m))
     ).length;
-    const builtinCount = builtinMaterials.filter(
-      (m) => m.sectionKey && keys.includes(m.sectionKey)
-    ).length;
-    return userCount + builtinCount;
   };
 
   const sectionMaterials = useMemo(() => {
@@ -315,25 +313,31 @@ export const LessonWorkspace: React.FC<LessonWorkspaceProps> = ({
       return appState.materials.filter(
         (m) =>
           m.lessonId === lesson.id &&
+          m.sourceType !== 'builtin' &&
+          !m.id.startsWith('builtin-slide-') &&
           (m.materialType === 'homework' || getMaterialSectionKey(m) === 'btvn_homework')
       );
     }
     if (currentSection.kind === 'bonus') {
       return appState.materials.filter(
-        (m) => m.lessonId === lesson.id && getMaterialSectionKey(m) === 'btvn_bonus'
+        (m) =>
+          m.lessonId === lesson.id &&
+          m.sourceType !== 'builtin' &&
+          !m.id.startsWith('builtin-slide-') &&
+          getMaterialSectionKey(m) === 'btvn_bonus'
       );
     }
     const keysToMatch = currentSection.includeSectionKeys
       ? currentSection.includeSectionKeys
       : [currentSection.key];
-    const userMats = appState.materials.filter(
-      (m) => m.lessonId === lesson.id && keysToMatch.includes(getMaterialSectionKey(m))
+    return appState.materials.filter(
+      (m) =>
+        m.lessonId === lesson.id &&
+        m.sourceType !== 'builtin' &&
+        !m.id.startsWith('builtin-slide-') &&
+        keysToMatch.includes(getMaterialSectionKey(m))
     );
-    const matchingBuiltin = builtinMaterials.filter(
-      (m) => m.sectionKey && keysToMatch.includes(m.sectionKey)
-    );
-    return [...userMats, ...matchingBuiltin];
-  }, [appState.materials, builtinMaterials, currentSection, lesson.id]);
+  }, [appState.materials, currentSection, lesson.id]);
 
   // Unified items for the current section (materials, exercises, or bonus games)
   const currentRoomNumber =

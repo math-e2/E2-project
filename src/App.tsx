@@ -53,6 +53,11 @@ import {
   saveWeeklySchedule,
 } from './services/storageService';
 import {
+  extractCourseIdsFromSchedule,
+  mergeClassInItemsIntoSchedule,
+  syncScheduleFromClassIn,
+} from './services/classInService';
+import {
   ActiveTab,
   AppState,
   ExerciseItem,
@@ -82,6 +87,166 @@ function detectInitialStudentRoomCode(): string | null {
   return null;
 }
 
+interface SeededClassInSchedule {
+  localFlag: string;
+  remoteFlag: string;
+  days: number[];
+  className: string;
+  time: string;
+  teacher: string;
+  courseId: string;
+  url: string;
+}
+
+const SEEDED_CLASSIN_SCHEDULES: SeededClassInSchedule[] = [
+  {
+    localFlag: 'sparkle_classin_c6a3_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6a3_remote_seeded_v1',
+    days: [2, 4], // Thứ 3 & Thứ 5
+    className: 'C6.A3',
+    time: '18:30 – 19:45',
+    teacher: 'Cô Tràng',
+    courseId: '316827215',
+    url: 'https://www.classin.com/s/a/?cid=316827215',
+  },
+  {
+    localFlag: 'sparkle_classin_c6e_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6e_remote_seeded_v1',
+    days: [2, 4], // Thứ 3 & Thứ 5
+    className: 'C6.E',
+    time: '18:30 – 19:45',
+    teacher: 'Thầy Đức',
+    courseId: '316827489',
+    url: 'https://www.classin.com/s/a/?cid=316827489',
+  },
+  {
+    localFlag: 'sparkle_classin_c6j_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6j_remote_seeded_v1',
+    days: [2, 4], // Thứ 3 & Thứ 5
+    className: 'C6.J',
+    time: '20:00 – 21:15',
+    teacher: 'Thầy Đức',
+    courseId: '316827607',
+    url: 'https://www.classin.com/s/a/?cid=316827607',
+  },
+  {
+    localFlag: 'sparkle_classin_c6d_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6d_remote_seeded_v1',
+    days: [3, 5], // Thứ 4 & Thứ 6
+    className: 'C6.D',
+    time: '18:30 – 19:45',
+    teacher: 'Thầy Trung',
+    courseId: '316827965',
+    url: 'https://www.classin.com/s/a/?cid=316827965',
+  },
+  {
+    localFlag: 'sparkle_classin_c6a_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6a_remote_seeded_v1',
+    days: [3, 5], // Thứ 4 & Thứ 6
+    className: 'C6.A',
+    time: '20:00 – 21:15',
+    teacher: 'Thầy Long',
+    courseId: '316827757',
+    url: 'https://www.classin.com/s/a/?cid=316827757',
+  },
+  {
+    localFlag: 'sparkle_classin_c6f_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6f_remote_seeded_v1',
+    days: [3, 5], // Thứ 4 & Thứ 6
+    className: 'C6.F',
+    time: '20:00 – 21:15',
+    teacher: 'Cô Thảo',
+    courseId: '316828133',
+    url: 'https://www.classin.com/s/a/?cid=316828133',
+  },
+  {
+    localFlag: 'sparkle_classin_c6g_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6g_remote_seeded_v1',
+    days: [6, 0], // Thứ 7 & Chủ nhật
+    className: 'C6.G',
+    time: '14:00 – 15:15',
+    teacher: 'Cô Tràng',
+    courseId: '316828433',
+    url: 'https://www.classin.com/s/a/?cid=316828433',
+  },
+  {
+    localFlag: 'sparkle_classin_c6a2_local_seeded_v1',
+    remoteFlag: 'sparkle_classin_c6a2_remote_seeded_v1',
+    days: [6, 0], // Thứ 7 & Chủ nhật
+    className: 'C6.A2',
+    time: '15:30 – 16:45',
+    teacher: 'Cô Tràng',
+    courseId: '316828621',
+    url: 'https://www.classin.com/s/a/?cid=316828621',
+  },
+];
+
+function applyPendingClassInSeeds(
+  map: WeeklyScheduleMap,
+  scope: 'local' | 'remote'
+): {
+  next: WeeklyScheduleMap;
+  changed: boolean;
+} {
+  let changed = false;
+  const next: WeeklyScheduleMap = { ...map };
+
+  for (const seed of SEEDED_CLASSIN_SCHEDULES) {
+    const flagKey = scope === 'local' ? seed.localFlag : seed.remoteFlag;
+    try {
+      if (localStorage.getItem(flagKey) === '1') continue;
+    } catch {
+      continue;
+    }
+
+    const targetClassUpper = seed.className.trim().toUpperCase();
+    for (const day of seed.days) {
+      const existing = Array.isArray(next[day]) ? [...next[day]] : [];
+      const matchIdx = existing.findIndex((slot) => {
+        const hasId =
+          slot.classInCourseId === seed.courseId ||
+          (slot.classInUrl || '').includes(seed.courseId);
+        const hasClass = slot.classes.some((c) => c.trim().toUpperCase() === targetClassUpper);
+        return hasId || hasClass;
+      });
+
+      if (matchIdx >= 0) {
+        const current = existing[matchIdx];
+        if (!current.classInCourseId || !current.classInUrl || !current.teacher) {
+          existing[matchIdx] = {
+            ...current,
+            teacher: current.teacher || seed.teacher,
+            classInCourseId: current.classInCourseId || seed.courseId,
+            classInUrl: current.classInUrl || seed.url,
+          };
+          next[day] = existing;
+          changed = true;
+        }
+      } else {
+        next[day] = [
+          {
+            time: seed.time,
+            classes: [seed.className],
+            teacher: seed.teacher,
+            classInCourseId: seed.courseId,
+            classInUrl: seed.url,
+          },
+          ...existing,
+        ];
+        changed = true;
+      }
+    }
+
+    try {
+      localStorage.setItem(flagKey, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  return { next, changed };
+}
+
 const EMPTY_UNAUTH_ACCOUNT: UserAccount = {
   id: '',
   name: '',
@@ -99,7 +264,15 @@ export default function App() {
   );
   const [supabaseSessionEmail, setSupabaseSessionEmail] = useState<string | null>(null);
   const [weeklyLessons, setWeeklyLessons] = useState<number[]>(() => loadWeeklyLessons());
-  const [schedules, setSchedules] = useState<WeeklyScheduleMap>(() => loadWeeklySchedule());
+  const [schedules, setSchedules] = useState<WeeklyScheduleMap>(() => {
+    const initial = loadWeeklySchedule();
+    const { next, changed } = applyPendingClassInSeeds(initial, 'local');
+    if (changed) {
+      saveWeeklySchedule(next);
+      return next;
+    }
+    return initial;
+  });
   const [supabaseConfig, setSupabaseConfig] = useState<SupabaseConfig>(() => loadSupabaseConfig());
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
@@ -157,6 +330,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [weeklyLessonsModalOpen, setWeeklyLessonsModalOpen] = useState(false);
   const [weeklyScheduleModalOpen, setWeeklyScheduleModalOpen] = useState(false);
+  const [syncingClassIn, setSyncingClassIn] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const participantsRef = useRef<Participant[]>(appState.participants);
@@ -741,6 +915,20 @@ export default function App() {
         }
       }
       applySupabaseBundle(bundle);
+
+      // One-time seed of configured ClassIn classes (C6.A3 Cô Tràng, C6.E Thầy Đức) into existing schedules
+      const baseSched = bundle.schedules ?? loadWeeklySchedule();
+      const { next: seededSched, changed: seededChanged } = applyPendingClassInSeeds(
+        baseSched,
+        'remote'
+      );
+      if (seededChanged) {
+        setSchedules(seededSched);
+        saveWeeklySchedule(seededSched);
+        if (verifiedAccount?.role === 'admin') {
+          void realtimeService.saveWeeklyScheduleToSupabase(seededSched, verifiedAccount.id);
+        }
+      }
 
       // Auto-backfill Admin's local configuration if Supabase doesn't have it yet
       // (ensures previously edited weekly lessons/schedules immediately reach all teachers)
@@ -2380,6 +2568,45 @@ export default function App() {
             }}
             onEditWeeklyLessons={() => setWeeklyLessonsModalOpen(true)}
             onEditSchedule={() => setWeeklyScheduleModalOpen(true)}
+            syncingClassIn={syncingClassIn}
+            onSyncClassIn={async () => {
+              setSyncingClassIn(true);
+              try {
+                const courseIds = extractCourseIdsFromSchedule(schedules);
+                const res = await syncScheduleFromClassIn(courseIds);
+                if (res.ok && res.items) {
+                  if (res.items.length === 0) {
+                    addToast('Đã kết nối ClassIn Open API nhưng chưa có tiết học mới.', 'info');
+                    return;
+                  }
+                  const merged = mergeClassInItemsIntoSchedule(schedules, res.items);
+                  setSchedules(merged);
+                  saveWeeklySchedule(merged);
+                  const dbRes = await realtimeService.saveWeeklyScheduleToSupabase(
+                    merged,
+                    currentAccount.id
+                  );
+                  if (dbRes.error) {
+                    addToast(
+                      `Đã đồng bộ ${res.items.length} ca từ ClassIn (lỗi lưu máy chủ: ${dbRes.error}).`,
+                      'info'
+                    );
+                  } else {
+                    addToast(
+                      `Đã đồng bộ ${res.items.length} ca học từ ClassIn & phát cho tất cả giáo viên!`,
+                      'success'
+                    );
+                  }
+                } else {
+                  addToast(res.error || 'Chưa thể đồng bộ ClassIn Open API.', 'info');
+                  if (res.needsSetup) {
+                    setWeeklyScheduleModalOpen(true);
+                  }
+                }
+              } finally {
+                setSyncingClassIn(false);
+              }
+            }}
             onJoinStudentRoomCode={(code) => navigateToStudentRoomCode(code)}
             onRefreshRooms={() => {
               setAppState(loadAppState());
@@ -2494,6 +2721,7 @@ export default function App() {
         open={weeklyScheduleModalOpen}
         schedules={schedules}
         onClose={() => setWeeklyScheduleModalOpen(false)}
+        onToast={addToast}
         onSave={(next) => {
           setSchedules(next);
           saveWeeklySchedule(next);

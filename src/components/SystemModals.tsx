@@ -7,11 +7,13 @@ import {
   ExternalLink,
   History,
   KeyRound,
+  Link2,
   Lock,
   LockOpen,
   LogOut,
   Maximize2,
   Minimize2,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -19,9 +21,19 @@ import {
   Upload,
   UserCheck,
   UserPlus,
+  Video,
   X,
 } from 'lucide-react';
 import { ALL_LESSONS, resolveMaterialUrl } from '../data/sparkleCurriculum';
+import {
+  ClassInStatus,
+  buildClassInInviteUrl,
+  extractCourseIdsFromSchedule,
+  getClassInApiStatus,
+  mergeClassInItemsIntoSchedule,
+  parseClassInInput,
+  syncScheduleFromClassIn,
+} from '../services/classInService';
 import {
   GAME_ROOM_SQL_PATCH,
   SUPABASE_MIGRATION_SQL,
@@ -1197,14 +1209,42 @@ export const WeeklyScheduleModal: React.FC<{
   schedules: WeeklyScheduleMap;
   onClose: () => void;
   onSave: (next: WeeklyScheduleMap) => void;
-}> = ({ open, schedules, onClose, onSave }) => {
+  onToast?: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}> = ({ open, schedules, onClose, onSave, onToast }) => {
   const [draft, setDraft] = useState<WeeklyScheduleMap>(schedules);
   const [dayIdx, setDayIdx] = useState<number>(1);
-  const [timeInput, setTimeInput] = useState('18:00 – 19:30');
-  const [classesInput, setClassesInput] = useState('F6.M1, F6.M2');
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [timeInput, setTimeInput] = useState('18:30 – 19:45');
+  const [classesInput, setClassesInput] = useState('C6.A3');
+  const [teacherInput, setTeacherInput] = useState('');
+  const [classInUrlInput, setClassInUrlInput] = useState('');
+  const [classInCourseIdInput, setClassInCourseIdInput] = useState('');
+  const [classInClassIdInput, setClassInClassIdInput] = useState('');
+  const [classInTeacherPhoneInput, setClassInTeacherPhoneInput] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // ClassIn Open API status & sync state
+  const [classInStatus, setClassInStatus] = useState<ClassInStatus | null>(null);
+  const [syncCourseIdsInput, setSyncCourseIdsInput] = useState('');
+  const [syncingOpenApi, setSyncingOpenApi] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     setDraft(schedules);
+    setEditingIndex(null);
+    setFormError(null);
+    setSyncMessage(null);
+    if (open) {
+      const existingIds = extractCourseIdsFromSchedule(schedules);
+      if (existingIds.length > 0) {
+        setSyncCourseIdsInput(existingIds.join(', '));
+      }
+      void getClassInApiStatus().then((res) => {
+        if (res.ok && res.status) {
+          setClassInStatus(res.status);
+        }
+      });
+    }
   }, [schedules, open]);
 
   if (!open) return null;
@@ -1221,16 +1261,84 @@ export const WeeklyScheduleModal: React.FC<{
 
   const daySlots: ScheduleSlot[] = draft[dayIdx] || [];
 
-  const handleAddSlot = () => {
+  const resetSlotForm = () => {
+    setEditingIndex(null);
+    setTimeInput('18:30 – 19:45');
+    setClassesInput('');
+    setTeacherInput('');
+    setClassInUrlInput('');
+    setClassInCourseIdInput('');
+    setClassInClassIdInput('');
+    setClassInTeacherPhoneInput('');
+    setFormError(null);
+  };
+
+  const handleStartEditSlot = (index: number) => {
+    const target = daySlots[index];
+    if (!target) return;
+    setEditingIndex(index);
+    setTimeInput(target.time);
+    setClassesInput(target.classes.join(', '));
+    setTeacherInput(target.teacher || '');
+    setClassInUrlInput(target.classInUrl || '');
+    setClassInCourseIdInput(target.classInCourseId || '');
+    setClassInClassIdInput(target.classInClassId || '');
+    setClassInTeacherPhoneInput(target.classInTeacherPhone || '');
+    setFormError(null);
+  };
+
+  const handleAddOrUpdateSlot = () => {
     const classes = classesInput
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    if (!timeInput.trim() || classes.length === 0) return;
-    setDraft((prev) => ({
-      ...prev,
-      [dayIdx]: [...(prev[dayIdx] || []), { time: timeInput.trim(), classes }],
-    }));
+    if (!timeInput.trim() || classes.length === 0) {
+      setFormError('Vui lòng nhập khung giờ và tên lớp.');
+      return;
+    }
+
+    const rawUrl = classInUrlInput.trim();
+    const parsedInvite = rawUrl ? parseClassInInput(rawUrl) : { url: null, courseId: null };
+    if (rawUrl && !parsedInvite.url) {
+      setFormError('Hãy dán link lớp ClassIn (https://www.classin.com/s/a/?cid=...) hoặc mã ID lớp học.');
+      return;
+    }
+
+    const cleanCourseId = (classInCourseIdInput.trim() || parsedInvite.courseId || '').trim();
+    if (cleanCourseId && !/^\d{1,24}$/.test(cleanCourseId)) {
+      setFormError('ID lớp học (Course ID) ClassIn chỉ gồm chữ số.');
+      return;
+    }
+
+    const cleanClassId = classInClassIdInput.trim();
+    if (cleanClassId && !/^\d{1,24}$/.test(cleanClassId)) {
+      setFormError('Class ID ClassIn chỉ gồm chữ số.');
+      return;
+    }
+
+    const finalUrl = parsedInvite.url || buildClassInInviteUrl(cleanCourseId) || undefined;
+
+    const nextSlot: ScheduleSlot = {
+      time: timeInput.trim(),
+      classes,
+      teacher: teacherInput.trim() || undefined,
+      classInUrl: finalUrl,
+      classInCourseId: cleanCourseId || undefined,
+      classInClassId: cleanClassId || undefined,
+      classInTeacherPhone: classInTeacherPhoneInput.trim() || undefined,
+    };
+
+    setDraft((prev) => {
+      const list = [...(prev[dayIdx] || [])];
+      if (editingIndex !== null && editingIndex >= 0 && editingIndex < list.length) {
+        list[editingIndex] = { ...list[editingIndex], ...nextSlot };
+      } else {
+        list.push(nextSlot);
+      }
+      return { ...prev, [dayIdx]: list };
+    });
+
+    resetSlotForm();
   };
 
   const handleRemoveSlot = (index: number) => {
@@ -1238,13 +1346,55 @@ export const WeeklyScheduleModal: React.FC<{
       ...prev,
       [dayIdx]: (prev[dayIdx] || []).filter((_, i) => i !== index),
     }));
+    if (editingIndex === index) resetSlotForm();
+  };
+
+  const handleSyncFromClassIn = async () => {
+    const parsedIds = syncCourseIdsInput
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter((s) => /^\d{1,24}$/.test(s));
+    const fromDraft = extractCourseIdsFromSchedule(draft);
+    const mergedIds = Array.from(new Set([...parsedIds, ...fromDraft]));
+
+    setSyncingOpenApi(true);
+    setSyncMessage(null);
+    try {
+      const res = await syncScheduleFromClassIn(mergedIds);
+      if (res.ok && res.items) {
+        if (res.items.length === 0) {
+          setSyncMessage({
+            type: 'info',
+            text: 'Kết nối ClassIn thành công nhưng không có tiết học mới trong các Course ID đã chọn.',
+          });
+        } else {
+          const nextSchedule = mergeClassInItemsIntoSchedule(draft, res.items);
+          setDraft(nextSchedule);
+          const msg = `Đã đồng bộ ${res.items.length} tiết học từ ClassIn Open API! Bấm "Lưu lịch dạy" để phát cho tất cả giáo viên.`;
+          setSyncMessage({ type: 'success', text: msg });
+          onToast?.(`Đã lấy ${res.items.length} ca học từ ClassIn!`, 'success');
+        }
+      } else {
+        setSyncMessage({
+          type: 'error',
+          text: res.error || 'Không thể đồng bộ từ ClassIn Open API.',
+        });
+      }
+    } finally {
+      setSyncingOpenApi(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-[110] bg-[#222220]/45 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-xl bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] p-6 shadow-[0_18px_48px_rgba(38,32,26,0.16)] space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-[#222220]">Chỉnh sửa Lịch dạy tuần</h3>
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#FAF7F3] text-[#222220] rounded-3xl border border-[#E6DDD3] p-6 shadow-[0_18px_48px_rgba(38,32,26,0.16)] space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-lg font-bold text-[#222220]">Chỉnh sửa Lịch dạy tuần &amp; ClassIn</h3>
+            <p className="text-xs text-[#6E665E]">
+              Gắn link mở nhanh lớp ClassIn cho từng ca hoặc đồng bộ tự động qua ClassIn Open API.
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -1254,12 +1404,85 @@ export const WeeklyScheduleModal: React.FC<{
           </button>
         </div>
 
+        {/* ClassIn Open API Sync Panel */}
+        <div className="rounded-2xl bg-white border border-[#E6DDD3] p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#222220]">
+              <Video className="w-4 h-4 text-[#C24E0E]" />
+              <span>Đồng bộ tự động qua ClassIn Open API</span>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
+                classInStatus?.configured
+                  ? 'bg-[#EEF5EC] text-[#274626] border-[#355A34]/25'
+                  : 'bg-[#FAF7F3] text-[#6E665E] border-[#E6DDD3]'
+              }`}
+            >
+              {classInStatus?.configured
+                ? `Đã cấu hình (${classInStatus.apiHost})`
+                : 'Chưa cấu hình Secrets máy chủ'}
+            </span>
+          </div>
+
+          {classInStatus?.configured ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={syncCourseIdsInput}
+                onChange={(e) => setSyncCourseIdsInput(e.target.value)}
+                placeholder="Nhập Course ID ClassIn (vd: 123456, 789012)..."
+                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs font-mono outline-none focus:border-[#C24E0E]"
+              />
+              <button
+                type="button"
+                disabled={syncingOpenApi}
+                onClick={() => void handleSyncFromClassIn()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#C24E0E] hover:bg-[#A6410B] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingOpenApi ? 'animate-spin' : ''}`} />
+                <span>{syncingOpenApi ? 'Đang đồng bộ...' : 'Đồng bộ từ ClassIn'}</span>
+              </button>
+            </div>
+          ) : (
+            <p className="text-[11px] text-[#6E665E] leading-relaxed">
+              Để bật đồng bộ tự động &amp; tạo link API trực tiếp, thêm 2 biến{' '}
+              <code className="px-1 py-0.5 rounded bg-[#F4EEE7] text-[#222220] font-mono">
+                CLASSIN_SID
+              </code>{' '}
+              và{' '}
+              <code className="px-1 py-0.5 rounded bg-[#F4EEE7] text-[#222220] font-mono">
+                CLASSIN_SECRET
+              </code>{' '}
+              trong <strong>AI Studio Settings → Secrets</strong>. Ngay bây giờ bạn vẫn có thể dán
+              trực tiếp <strong>Link lớp ClassIn</strong> cho từng ca học bên dưới.
+            </p>
+          )}
+
+          {syncMessage && (
+            <div
+              className={`rounded-xl px-3 py-2 text-xs border ${
+                syncMessage.type === 'success'
+                  ? 'bg-[#EEF5EC] border-[#355A34]/25 text-[#274626]'
+                  : syncMessage.type === 'error'
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : 'bg-[#FAF7F3] border-[#E6DDD3] text-[#6E665E]'
+              }`}
+            >
+              {syncMessage.text}
+            </div>
+          )}
+        </div>
+
+        {/* Day Selector */}
         <div className="flex flex-wrap gap-1.5">
           {days.map((d) => (
             <button
               key={d.idx}
               type="button"
-              onClick={() => setDayIdx(d.idx)}
+              onClick={() => {
+                setDayIdx(d.idx);
+                resetSlotForm();
+              }}
               className={`px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                 dayIdx === d.idx
                   ? 'bg-[#C24E0E] text-white border-[#C24E0E]'
@@ -1271,53 +1494,171 @@ export const WeeklyScheduleModal: React.FC<{
           ))}
         </div>
 
-        <div className="space-y-2 max-h-48 overflow-y-auto">
-          {daySlots.map((slot, i) => (
-            <div
-              key={i}
-              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-[#E6DDD3]"
-            >
-              <div className="text-xs font-semibold">
-                <span className="font-mono text-[#C24E0E] mr-2">{slot.time}</span>
-                <span>{slot.classes.join(', ')}</span>
+        {/* Slots for selected weekday */}
+        <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
+          {daySlots.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#DDD4C9] bg-white/70 px-4 py-4 text-center text-xs text-[#6E665E]">
+              Chưa có ca học nào cho ngày này. Thêm ca học mới ở bên dưới.
+            </div>
+          ) : (
+            daySlots.map((slot, i) => (
+              <div
+                key={i}
+                className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white border ${
+                  editingIndex === i ? 'border-[#C24E0E] ring-2 ring-[#C24E0E]/15' : 'border-[#E6DDD3]'
+                }`}
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs font-semibold truncate">
+                    <span className="font-mono text-[#C24E0E] mr-2">{slot.time}</span>
+                    <span>{slot.classes.join(', ')}</span>
+                    {slot.teacher ? (
+                      <span className="text-[#6E665E] font-medium"> · {slot.teacher}</span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E665E]">
+                    {slot.classInUrl ? (
+                      <span className="inline-flex items-center gap-1 text-[#355A34] font-medium truncate max-w-[260px]">
+                        <Link2 className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{slot.classInUrl}</span>
+                      </span>
+                    ) : null}
+                    {slot.classInCourseId ? (
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#FCE9D6] text-[#9A3C09]">
+                        ID {slot.classInCourseId}
+                        {slot.classInClassId ? ` · #${slot.classInClassId}` : ''}
+                      </span>
+                    ) : null}
+                    {!slot.classInUrl && !slot.classInCourseId && (
+                      <span className="text-[#9A9086]">Chưa gắn link ClassIn</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleStartEditSlot(i)}
+                    title="Chỉnh sửa ca học & link ClassIn"
+                    className="p-1.5 rounded-lg text-[#6E665E] hover:text-[#C24E0E] hover:bg-[#FCE9D6]/60 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSlot(i)}
+                    title="Xóa ca học"
+                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
+            ))
+          )}
+        </div>
+
+        {/* Add / Edit Slot Form */}
+        <div className="rounded-2xl bg-white border border-[#E6DDD3] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#222220]">
+              {editingIndex !== null ? 'Chỉnh sửa ca học đang chọn' : 'Thêm ca học mới'}
+            </span>
+            {editingIndex !== null && (
               <button
                 type="button"
-                onClick={() => handleRemoveSlot(i)}
-                className="text-rose-600 hover:bg-rose-50 p-1 rounded cursor-pointer"
+                onClick={resetSlotForm}
+                className="text-[11px] font-semibold text-[#6E665E] hover:text-[#222220] cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" />
+                Hủy chỉnh sửa
               </button>
-            </div>
-          ))}
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              value={timeInput}
+              onChange={(e) => setTimeInput(e.target.value)}
+              placeholder="18:30 – 19:45"
+              className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs font-mono outline-none focus:border-[#C24E0E]"
+            />
+            <input
+              type="text"
+              value={classesInput}
+              onChange={(e) => setClassesInput(e.target.value)}
+              placeholder="Tên lớp (vd: C6.A3)"
+              className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs outline-none focus:border-[#C24E0E]"
+            />
+            <input
+              type="text"
+              value={teacherInput}
+              onChange={(e) => setTeacherInput(e.target.value)}
+              placeholder="Giáo viên (vd: Cô Tràng)"
+              className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs outline-none focus:border-[#C24E0E]"
+            />
+            <input
+              type="text"
+              value={classInUrlInput}
+              onChange={(e) => {
+                const val = e.target.value;
+                const parsed = parseClassInInput(val);
+                if (parsed.url && val.trim() !== parsed.url) {
+                  setClassInUrlInput(parsed.url);
+                } else {
+                  setClassInUrlInput(val);
+                }
+                if (parsed.courseId && !classInCourseIdInput.trim()) {
+                  setClassInCourseIdInput(parsed.courseId);
+                }
+              }}
+              placeholder="Dán link mời ClassIn (https://www.classin.com/s/a/?cid=...) hoặc ID lớp học"
+              className="sm:col-span-12 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs outline-none focus:border-[#C24E0E]"
+            />
+            <input
+              type="text"
+              value={classInCourseIdInput}
+              onChange={(e) => {
+                const v = e.target.value.replace(/\D/g, '');
+                setClassInCourseIdInput(v);
+                if (v.length >= 6 && !classInUrlInput.trim()) {
+                  const autoUrl = buildClassInInviteUrl(v);
+                  if (autoUrl) setClassInUrlInput(autoUrl);
+                }
+              }}
+              placeholder="ID lớp học ClassIn (vd: 316827215)"
+              className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs font-mono outline-none focus:border-[#C24E0E]"
+            />
+            <input
+              type="text"
+              value={classInClassIdInput}
+              onChange={(e) => setClassInClassIdInput(e.target.value)}
+              placeholder="Class ID (tùy chọn)"
+              className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs font-mono outline-none focus:border-[#C24E0E]"
+            />
+            <input
+              type="text"
+              value={classInTeacherPhoneInput}
+              onChange={(e) => setClassInTeacherPhoneInput(e.target.value)}
+              placeholder="SĐT/UID GV ClassIn"
+              className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-[#FAF7F3] text-xs outline-none focus:border-[#C24E0E]"
+            />
+          </div>
+
+          {formError && <div className="text-xs text-rose-700 font-medium">{formError}</div>}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleAddOrUpdateSlot}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] text-[#9A3C09] border border-[#F3A85B]/45 text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{editingIndex !== null ? 'Cập nhật ca học' : 'Thêm ca học'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#E6DDD3]">
-          <input
-            type="text"
-            value={timeInput}
-            onChange={(e) => setTimeInput(e.target.value)}
-            placeholder="18:00 – 19:30"
-            className="sm:col-span-4 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs font-mono outline-none focus:border-[#C24E0E]"
-          />
-          <input
-            type="text"
-            value={classesInput}
-            onChange={(e) => setClassesInput(e.target.value)}
-            placeholder="F6.M1, F6.M2"
-            className="sm:col-span-5 px-3 py-2 rounded-xl border border-[#DDD4C9] bg-white text-xs outline-none focus:border-[#C24E0E]"
-          />
-          <button
-            type="button"
-            onClick={handleAddSlot}
-            className="sm:col-span-3 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#FCE9D6] hover:bg-[#F9DCBE] text-[#9A3C09] border border-[#F3A85B]/45 text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Thêm ca</span>
-          </button>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 pt-2 border-t border-[#E6DDD3]">
           <button
             type="button"
             onClick={onClose}

@@ -54,6 +54,11 @@ export interface ScheduleSlot {
   teacher?: string;
   room?: string;
   type?: string;
+  classInUrl?: string;
+  classInCourseId?: string;
+  classInClassId?: string;
+  classInTeacherPhone?: string;
+  syncedFromClassIn?: boolean;
 }
 
 export type WeeklyScheduleMap = Record<number, ScheduleSlot[]>;

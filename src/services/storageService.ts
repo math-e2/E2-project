@@ -519,20 +519,67 @@ export function saveWeeklyLessons(nums: number[]): void {
   }
 }
 
+function sanitizeSafeClassInUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === 'https:' ||
+      parsed.protocol === 'http:' ||
+      parsed.protocol === 'classin:'
+    ) {
+      return trimmed;
+    }
+  } catch {
+    // Reject invalid URLs
+  }
+  return undefined;
+}
+
+function parseSlotSortMinutes(timeStr: string): [number, number] {
+  const matches = timeStr.match(/(\d{1,2})\s*[:hH]\s*(\d{2})/g);
+  if (!matches || matches.length === 0) return [9999, 9999];
+  const toMin = (token: string) => {
+    const m = token.match(/(\d{1,2})\s*[:hH]\s*(\d{2})/);
+    if (!m) return 9999;
+    return Number(m[1]) * 60 + Number(m[2]);
+  };
+  const start = toMin(matches[0]);
+  const end = matches.length > 1 ? toMin(matches[1]) : start;
+  return [start, end];
+}
+
 export function normalizeWeeklySchedule(raw: unknown): WeeklyScheduleMap {
   const result: WeeklyScheduleMap = {};
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   [0, 1, 2, 3, 4, 5, 6].forEach((day) => {
     const list = Array.isArray(src[day]) ? (src[day] as Array<Record<string, unknown>>) : [];
-    result[day] = list.map((slot) => ({
-      time: String(slot.time || '').trim(),
-      classes: Array.isArray(slot.classes)
-        ? slot.classes.map((c) => String(c).trim()).filter(Boolean)
-        : [],
-      teacher: slot.teacher ? String(slot.teacher) : undefined,
-      room: slot.room ? String(slot.room) : undefined,
-      type: slot.type ? String(slot.type) : undefined,
-    }));
+    result[day] = list
+      .map((slot) => ({
+        time: String(slot.time || '').trim(),
+        classes: Array.isArray(slot.classes)
+          ? slot.classes.map((c) => String(c).trim()).filter(Boolean)
+          : [],
+        teacher: slot.teacher ? String(slot.teacher) : undefined,
+        room: slot.room ? String(slot.room) : undefined,
+        type: slot.type ? String(slot.type) : undefined,
+        classInUrl: sanitizeSafeClassInUrl(slot.classInUrl),
+        classInCourseId: slot.classInCourseId ? String(slot.classInCourseId).trim() : undefined,
+        classInClassId: slot.classInClassId ? String(slot.classInClassId).trim() : undefined,
+        classInTeacherPhone: slot.classInTeacherPhone
+          ? String(slot.classInTeacherPhone).trim()
+          : undefined,
+        syncedFromClassIn: slot.syncedFromClassIn ? true : undefined,
+      }))
+      .sort((a, b) => {
+        const [aStart, aEnd] = parseSlotSortMinutes(a.time);
+        const [bStart, bEnd] = parseSlotSortMinutes(b.time);
+        if (aStart !== bStart) return aStart - bStart;
+        if (aEnd !== bEnd) return aEnd - bEnd;
+        return a.classes.join(',').localeCompare(b.classes.join(','), 'vi');
+      });
   });
   return result;
 }
@@ -1805,6 +1852,19 @@ class SparkleRealtimeService {
   // =========================================================================
   // Supabase Auth + RBAC + Edge Function (admin-manage-teacher) + Logs
   // =========================================================================
+  async getSupabaseAccessToken(): Promise<string | null> {
+    const client = this.getSupabaseClient();
+    if (!client) return null;
+    try {
+      const {
+        data: { session },
+      } = await client.auth.getSession();
+      return session?.access_token || null;
+    } catch {
+      return null;
+    }
+  }
+
   async getSupabaseSessionProfile(): Promise<{
     account: UserAccount;
     email?: string;

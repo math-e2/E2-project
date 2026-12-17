@@ -27,20 +27,138 @@ export const DEFAULT_WEEKLY_LESSONS: number[] = [50, 51, 52];
 export const DEFAULT_WEEKLY_SCHEDULE: WeeklyScheduleMap = {
   1: [{ time: '18:00 – 19:30', classes: ['F6.M1', 'F6.M2'] }],
   2: [
+    {
+      time: '18:30 – 19:45',
+      classes: ['C6.A3'],
+      teacher: 'Cô Tràng',
+      classInCourseId: '316827215',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827215',
+    },
+    {
+      time: '18:30 – 19:45',
+      classes: ['C6.E'],
+      teacher: 'Thầy Đức',
+      classInCourseId: '316827489',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827489',
+    },
+    {
+      time: '20:00 – 21:15',
+      classes: ['C6.J'],
+      teacher: 'Thầy Đức',
+      classInCourseId: '316827607',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827607',
+    },
     { time: '18:00 – 19:30', classes: ['F6.M3'] },
     { time: '19:45 – 21:15', classes: ['F6.M4'] },
   ],
-  3: [{ time: '18:00 – 19:30', classes: ['F6.M1', 'F6.M2'] }],
+  3: [
+    {
+      time: '18:30 – 19:45',
+      classes: ['C6.D'],
+      teacher: 'Thầy Trung',
+      classInCourseId: '316827965',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827965',
+    },
+    {
+      time: '20:00 – 21:15',
+      classes: ['C6.A'],
+      teacher: 'Thầy Long',
+      classInCourseId: '316827757',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827757',
+    },
+    {
+      time: '20:00 – 21:15',
+      classes: ['C6.F'],
+      teacher: 'Cô Thảo',
+      classInCourseId: '316828133',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316828133',
+    },
+    { time: '18:00 – 19:30', classes: ['F6.M1', 'F6.M2'] },
+  ],
   4: [
+    {
+      time: '18:30 – 19:45',
+      classes: ['C6.A3'],
+      teacher: 'Cô Tràng',
+      classInCourseId: '316827215',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827215',
+    },
+    {
+      time: '18:30 – 19:45',
+      classes: ['C6.E'],
+      teacher: 'Thầy Đức',
+      classInCourseId: '316827489',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827489',
+    },
+    {
+      time: '20:00 – 21:15',
+      classes: ['C6.J'],
+      teacher: 'Thầy Đức',
+      classInCourseId: '316827607',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827607',
+    },
     { time: '18:00 – 19:30', classes: ['F6.M3'] },
     { time: '19:45 – 21:15', classes: ['F6.M4'] },
   ],
-  5: [{ time: '18:00 – 19:30', classes: ['F6.M5'] }],
+  5: [
+    {
+      time: '18:30 – 19:45',
+      classes: ['C6.D'],
+      teacher: 'Thầy Trung',
+      classInCourseId: '316827965',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827965',
+    },
+    {
+      time: '20:00 – 21:15',
+      classes: ['C6.A'],
+      teacher: 'Thầy Long',
+      classInCourseId: '316827757',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316827757',
+    },
+    {
+      time: '20:00 – 21:15',
+      classes: ['C6.F'],
+      teacher: 'Cô Thảo',
+      classInCourseId: '316828133',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316828133',
+    },
+    { time: '18:00 – 19:30', classes: ['F6.M5'] },
+  ],
   6: [
+    {
+      time: '14:00 – 15:15',
+      classes: ['C6.G'],
+      teacher: 'Cô Tràng',
+      classInCourseId: '316828433',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316828433',
+    },
+    {
+      time: '15:30 – 16:45',
+      classes: ['C6.A2'],
+      teacher: 'Cô Tràng',
+      classInCourseId: '316828621',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316828621',
+    },
     { time: '08:30 – 10:00', classes: ['F6.S1', 'F6.S2'] },
     { time: '14:00 – 15:30', classes: ['F6.S3'] },
   ],
-  0: [{ time: '08:30 – 10:00', classes: ['F6.S4'] }],
+  0: [
+    {
+      time: '14:00 – 15:15',
+      classes: ['C6.G'],
+      teacher: 'Cô Tràng',
+      classInCourseId: '316828433',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316828433',
+    },
+    {
+      time: '15:30 – 16:45',
+      classes: ['C6.A2'],
+      teacher: 'Cô Tràng',
+      classInCourseId: '316828621',
+      classInUrl: 'https://www.classin.com/s/a/?cid=316828621',
+    },
+    { time: '08:30 – 10:00', classes: ['F6.S4'] },
+  ],
 };
 
 export const TOPICS: Topic[] = [
@@ -548,53 +666,6 @@ export const BUILTIN_QUESTIONS_BY_TOPIC: Record<string, BuiltinQuestion[]> = {
   ],
 };
 
-export function createStarterLectureHtml(lesson: Lesson): string {
-  return `<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <style>
-    body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:24px;background:#fff8eb;color:#0c2332;line-height:1.6}
-    .card{max-width:780px;margin:0 auto;background:#fff;border:2px solid #071e12;border-radius:20px;padding:24px;box-shadow:5px 5px 0 #071e12}
-    .tag{display:inline-block;background:#ffd233;border:2px solid #071e12;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800}
-    h1{margin:12px 0 8px;font-size:24px;color:#0f2942}
-    .box{background:#e6f2fa;border:2px solid #071e12;border-radius:14px;padding:14px 16px;margin-top:16px}
-    ul{margin:8px 0 0;padding-left:20px}
-  </style>
-</head>
-<body>
-  <div class="card">
-    <span class="tag">${lesson.topicCode} · ${lesson.topicTitle}</span>
-    <h1>${lesson.fullTitle}</h1>
-    <p>Tài liệu khởi động nhanh chuẩn SPARKLE dành cho giáo viên giảng dạy trực tiếp hoặc trình chiếu toàn màn hình.</p>
-    <div class="box">
-      <strong>Mục tiêu trọng tâm (UDSC):</strong>
-      <ul>
-        <li><b>U (Understand):</b> Nắm chắc khái niệm cốt lõi và nhận biết quy tắc của <em>${lesson.title}</em>.</li>
-        <li><b>D (Discuss):</b> Thảo luận cặp đôi ở phần Khởi động trí não &amp; Nhiệm vụ UDSC 1–2.</li>
-        <li><b>S (Solve):</b> Thực hành cá nhân trên bảng con tại Practice Room 1–4.</li>
-        <li><b>C (Challenge):</b> Thi đua tính nhanh &amp; tổng kết điểm thưởng tại Game Room.</li>
-      </ul>
-    </div>
-  </div>
-</body>
-</html>`;
-}
-
-export function getBuiltinMaterialsForLesson(lesson: Lesson): MaterialItem[] {
-  return [
-    {
-      id: `builtin-slide-${lesson.id}`,
-      lessonId: lesson.id,
-      sectionKey: 'lesson_warmup',
-      materialType: 'lecture',
-      title: `Phiếu định hướng UDSC — ${lesson.fullTitle}`,
-      format: 'html',
-      sourceType: 'builtin',
-      url: '',
-      htmlContent: createStarterLectureHtml(lesson),
-      updatedAt: new Date().toISOString(),
-    },
-  ];
+export function getBuiltinMaterialsForLesson(_lesson: Lesson): MaterialItem[] {
+  return [];
 }
